@@ -29,7 +29,9 @@ String renderDocumentTemplate(
   String template,
   DocumentTemplateVariables variables,
 ) {
-  final tokenPattern = RegExp(r'\{\{\s*(organization|date|number|subject)\s*\}\}');
+  final tokenPattern = RegExp(
+    r'\{\{\s*(organization|date|number|subject)\s*\}\}',
+  );
   return template.replaceAllMapped(
     tokenPattern,
     (match) => variables.valueFor(match.group(1)!),

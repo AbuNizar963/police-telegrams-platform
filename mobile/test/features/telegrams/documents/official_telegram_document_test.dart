@@ -178,6 +178,35 @@ void main() {
     },
   );
 
+  test('renders dynamic document variables in subject and body safely', () {
+    final source = telegram(
+      body: 'إلى {{organization}}\\nرقم {{number}} بتاريخ {{date}}\\n{{subject}}\\n<script>alert(1)</script>',
+    );
+    final html = buildOfficialTelegramHtml(
+      telegram: source,
+      settings: const {
+        'timezone': 'UTC',
+        'dateFormat': 'yyyy/MM/dd HH:mm:ss',
+        'numberSystem': 'latin',
+      },
+      routingDirectory: const [
+        {
+          'id': 'unit-1',
+          'name': 'قسم العمليات',
+          'parentOrganizationId': null,
+        },
+      ],
+      verificationUrl: 'https://example.test/verify/verify-token',
+      fontDataUrls: fonts,
+    );
+
+    expect(html, contains('إلى قسم العمليات'));
+    expect(html, contains('رقم 72 بتاريخ 2026/10/15'));
+    expect(html, contains('موضوع رسمي'));
+    expect(html, contains('&lt;script&gt;alert(1)&lt;/script&gt;'));
+    expect(html, isNot(contains('<script>alert(1)</script>')));
+  });
+
   test('archives each exported page as a separately numbered PNG', () {
     final archive = ZipDecoder().decodeBytes(
       createTelegramPageImageArchive([

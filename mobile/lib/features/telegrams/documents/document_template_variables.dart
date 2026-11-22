@@ -21,6 +21,13 @@ class DocumentTemplateVariables {
   };
 }
 
+const supportedDocumentTemplateVariables = <String>{
+  'organization',
+  'date',
+  'number',
+  'subject',
+};
+
 /// Replaces supported placeholders in plain text and preserves unknown ones.
 ///
 /// This function deliberately does not HTML-escape the result. Encode values
@@ -36,4 +43,20 @@ String renderDocumentTemplate(
     tokenPattern,
     (match) => variables.valueFor(match.group(1)!),
   );
+}
+
+/// Returns unique, trimmed unsupported placeholder names in first-seen order.
+List<String> findUnknownDocumentTemplateVariables(String template) {
+  final tokenPattern = RegExp(r'\{\{\s*([^{}]+?)\s*\}\}');
+  final unknown = <String>{};
+
+  for (final match in tokenPattern.allMatches(template)) {
+    final name = match.group(1)!.trim();
+    if (name.isNotEmpty &&
+        !supportedDocumentTemplateVariables.contains(name)) {
+      unknown.add(name);
+    }
+  }
+
+  return unknown.toList(growable: false);
 }

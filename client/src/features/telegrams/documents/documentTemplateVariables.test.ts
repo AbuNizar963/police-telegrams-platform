@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { renderDocumentTemplate } from "./documentTemplateVariables";
+import {
+  findUnknownDocumentTemplateVariables,
+  renderDocumentTemplate,
+} from "./documentTemplateVariables";
 
 const values = {
   organization: "قيادة الأمن الداخلي",
@@ -41,5 +44,27 @@ describe("renderDocumentTemplate", () => {
     const before = { ...values };
     renderDocumentTemplate("{{number}}", values);
     expect(values).toEqual(before);
+  });
+});
+
+describe("findUnknownDocumentTemplateVariables", () => {
+  it("returns unique unknown names in first-seen order", () => {
+    expect(
+      findUnknownDocumentTemplateVariables(
+        "{{custom}} {{subject}} {{ custom }} {{department}} {{organization}}"
+      )
+    ).toEqual(["custom", "department"]);
+  });
+
+  it("returns an empty list when all placeholders are supported", () => {
+    expect(
+      findUnknownDocumentTemplateVariables(
+        "{{organization}} {{date}} {{number}} {{subject}}"
+      )
+    ).toEqual([]);
+  });
+
+  it("does not treat ordinary braces or empty placeholders as variables", () => {
+    expect(findUnknownDocumentTemplateVariables("{x} {{ }} {{}}")).toEqual([]);
   });
 });

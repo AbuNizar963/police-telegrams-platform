@@ -18,6 +18,23 @@ describe("official telegram body HTML", () => {
     );
   });
 
+  it("renders document variables before safely escaping official body HTML", async () => {
+    const { renderDocumentTemplate } = await import("./documentTemplateVariables");
+    const rendered = renderDocumentTemplate(
+      "إلى {{organization}} رقم {{number}} بتاريخ {{date}} <script>",
+      {
+        organization: "قسم العمليات",
+        date: "2026/10/15",
+        number: "72",
+        subject: "موضوع رسمي",
+      }
+    );
+
+    expect(renderTelegramBodyHtml(rendered, "latin")).toBe(
+      "إلى قسم العمليات رقم 72 بتاريخ 2026/10/15 &lt;script&gt;"
+    );
+  });
+
   it("does not treat longer numeric identifiers as dates", () => {
     expect(renderTelegramBodyHtml("رقم 123/4/2026", "latin")).toBe(
       "رقم 123/4/2026"

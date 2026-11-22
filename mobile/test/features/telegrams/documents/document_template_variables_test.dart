@@ -47,4 +47,31 @@ void main() {
       );
     });
   });
+
+  group('findUnknownDocumentTemplateVariables', () {
+    test('returns unique unknown names in first-seen order', () {
+      expect(
+        findUnknownDocumentTemplateVariables(
+          '{{custom}} {{subject}} {{ custom }} {{department}} {{organization}}',
+        ),
+        ['custom', 'department'],
+      );
+    });
+
+    test('returns an empty list when all placeholders are supported', () {
+      expect(
+        findUnknownDocumentTemplateVariables(
+          '{{organization}} {{date}} {{number}} {{subject}}',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('ignores ordinary braces and empty placeholders', () {
+      expect(
+        findUnknownDocumentTemplateVariables('{x} {{ }} {{}}'),
+        isEmpty,
+      );
+    });
+  });
 }

@@ -180,7 +180,7 @@ void main() {
 
   test('renders dynamic document variables in subject and body safely', () {
     final source = telegram(
-      body: 'إلى {{organization}}\\nرقم {{number}} بتاريخ {{date}}\\n{{subject}}\\n<script>alert(1)</script>',
+      body: 'إلى {{organization}}\nرقم {{number}} بتاريخ {{date}}\n{{subject}}\n<script>alert(1)</script>',
     );
     final html = buildOfficialTelegramHtml(
       telegram: source,

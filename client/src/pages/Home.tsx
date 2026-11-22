@@ -72,6 +72,7 @@ import {
   getTelegramExportFileBaseName,
 } from "@/lib/telegramDisplay";
 import { renderTelegramBodyHtml } from "@/features/telegrams/documents/telegramBodyHtml";
+import { renderDocumentTemplate } from "@/features/telegrams/documents/documentTemplateVariables";
 import {
   buildTelegramWatermarkCss,
   buildTelegramWatermarkHtml,
@@ -3592,6 +3593,23 @@ function TelegramDetail({
       getTelegramDisplaySerial(documentTelegram, numberSystem),
       numberSystem
     );
+    const templateVariables = {
+      organization: senderOrganizationName,
+      date: headerCreatedAt,
+      number: displaySerial,
+      subject: String(documentTelegram.subject ?? ""),
+    };
+    const renderedSubject = localizeDigits(
+      renderDocumentTemplate(
+        String(documentTelegram.subject ?? ""),
+        templateVariables
+      ),
+      numberSystem
+    );
+    const renderedBody = renderDocumentTemplate(
+      String(documentTelegram.body ?? ""),
+      templateVariables
+    );
     // The supplied URL is already resolved for this document. Do not
     // reintroduce a remote settings URL when normalization explicitly failed:
     // the server-side renderer blocks external network resources.
@@ -3866,13 +3884,13 @@ function TelegramDetail({
               <div class="routing-details">
                 <p><strong>من:</strong> ${escapeHtml(senderOrganizationName)}</p>
                 <p><strong>إلى:</strong> ${escapeHtml(localizeDigits(documentTelegram.recipient, numberSystem))}</p>
-                <p><strong>الموضوع:</strong> ${escapeHtml(localizeDigits(documentTelegram.subject, numberSystem))}</p>
+                <p><strong>الموضوع:</strong> ${escapeHtml(renderedSubject)}</p>
               </div>
               ${showVerificationQr ? `<div class="routing-qr" role="img" aria-label="رمز QR لبيانات البرقية">${qrSvg}</div>` : ""}
             </div>
           </section>
           <h2 class="body-heading">نص البرقية</h2>
-          <div class="telegram-body" dir="rtl">${renderTelegramBodyHtml(documentTelegram.body, numberSystem)}</div>
+          <div class="telegram-body" dir="rtl">${renderTelegramBodyHtml(renderedBody, numberSystem)}</div>
           <section class="signature">
             <p><strong>${escapeHtml(localizeDigits(historicalLetterhead?.unitChiefRank ?? settings?.unitChiefRank ?? "رئيس الوحدة", numberSystem))} ${escapeHtml(localizeDigits(historicalLetterhead?.unitChiefName ?? settings?.unitChiefName ?? "", numberSystem))}</strong></p>
             <p><strong>رئيس ${escapeHtml(departmentName)}</strong></p>

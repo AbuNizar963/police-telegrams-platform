@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderTelegramBodyHtml } from "./telegramBodyHtml";
+import { renderDocumentTemplate } from "./documentTemplateVariables";
 
 describe("official telegram body HTML", () => {
   it("exports Arabic day/month/year dates as year/month/day", () => {
@@ -18,8 +19,7 @@ describe("official telegram body HTML", () => {
     );
   });
 
-  it("renders document variables before safely escaping official body HTML", async () => {
-    const { renderDocumentTemplate } = await import("./documentTemplateVariables");
+  it("renders document variables before safely escaping official body HTML", () => {
     const rendered = renderDocumentTemplate(
       "إلى {{organization}} رقم {{number}} بتاريخ {{date}} <script>",
       {

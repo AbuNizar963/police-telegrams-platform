@@ -19,5 +19,8 @@ export function renderDocumentTemplate(
   template: string,
   variables: DocumentTemplateVariables
 ): string {
-  return template.replace(DOCUMENT_TEMPLATE_TOKEN, (_token, name: keyof DocumentTemplateVariables) => variables[name]);
+  return template.replace(
+    DOCUMENT_TEMPLATE_TOKEN,
+    (_token, name: keyof DocumentTemplateVariables) => variables[name]
+  );
 }

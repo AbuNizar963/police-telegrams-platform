@@ -18,6 +18,7 @@ import 'package:police_telegrams/telegram_display.dart';
 import 'package:police_telegrams/features/reports/telegram_report_labels.dart';
 import 'package:police_telegrams/features/notifications/toast.dart';
 import 'package:police_telegrams/telegram_actions.dart';
+import 'package:police_telegrams/features/telegrams/documents/document_template_variables.dart';
 
 const _documentPageWidth = 794;
 const _documentPageHeight = 1123;
@@ -2062,6 +2063,20 @@ String buildOfficialTelegramHtml({
           getTelegramDisplaySerial(telegram, numberSystem),
           numberSystem,
         );
+  final templateVariables = DocumentTemplateVariables(
+    organization: senderOrganizationName,
+    date: headerCreatedAt,
+    number: displaySerial,
+    subject: _value(telegram['subject']),
+  );
+  final renderedSubject = _localizeDigits(
+    renderDocumentTemplate(_value(telegram['subject']), templateVariables),
+    numberSystem,
+  );
+  final renderedBody = renderDocumentTemplate(
+    _value(telegram['body'], fallback: 'لا يوجد نص'),
+    templateVariables,
+  );
   final importNotes = _value(telegram['importNotes']).trim();
   final referenceByKey = <String, Map<String, dynamic>>{};
   for (final reference in referenceLinks) {
@@ -2295,10 +2310,10 @@ $watermark
 <section class="routing"><div class="routing-layout"><div class="routing-details">
 <p><strong>من:</strong> ${_escapeHtml(senderOrganizationName)}</p>
 <p><strong>إلى:</strong> ${_escapeHtml(_localizeDigits(_value(telegram['recipient']), numberSystem))}</p>
-<p><strong>الموضوع:</strong> ${_escapeHtml(_localizeDigits(_value(telegram['subject']), numberSystem))}</p>
+<p><strong>الموضوع:</strong> ${_escapeHtml(renderedSubject)}</p>
 </div>${showVerificationQr ? '<div class="routing-qr" role="img" aria-label="رمز QR للتحقق من أصالة البرقية">$qrSvg</div>' : ''}</div></section>
 <h2 class="body-heading">نص البرقية</h2>
-<div class="telegram-body" dir="rtl">${_renderTelegramBodyHtml(telegram['body'], numberSystem)}</div>
+<div class="telegram-body" dir="rtl">${_renderTelegramBodyHtml(renderedBody, numberSystem)}</div>
 <section class="signature">
 <p><strong>${_escapeHtml(_localizeDigits(_value(letterhead['unitChiefRank'] ?? settings['unitChiefRank'], fallback: 'رئيس الوحدة'), numberSystem))} ${_escapeHtml(_localizeDigits(_value(letterhead['unitChiefName'] ?? settings['unitChiefName'], fallback: ''), numberSystem))}</strong></p>
 <p><strong>رئيس ${_escapeHtml(departmentName)}</strong></p>

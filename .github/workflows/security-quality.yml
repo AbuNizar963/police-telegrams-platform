@@ -1,4 +1,7 @@
 name: Security and Workflow Quality
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 on:
   push:
@@ -13,10 +16,6 @@ permissions:
   contents: read
   security-events: write
 
-concurrency:
-  group: security-quality-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   static-analysis:
     name: Semgrep static analysis
@@ -29,6 +28,8 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: .github/workflows/security-quality.yml
 
       - name: Install Semgrep
         run: python -m pip install --disable-pip-version-check semgrep==1.185.0

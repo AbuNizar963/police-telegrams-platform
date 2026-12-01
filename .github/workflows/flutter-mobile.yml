@@ -1,4 +1,7 @@
 name: Police Telegrams Flutter Mobile
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 on:
   push:
@@ -21,10 +24,6 @@ on:
       - ".github/workflows/flutter-mobile.yml"
   workflow_dispatch:
 
-concurrency:
-  group: flutter-mobile-${{ github.ref }}
-  # Cancel obsolete pull-request runs; never interrupt direct-push release builds.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -83,7 +82,7 @@ jobs:
           name: police-telegrams-android-preview
           path: mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
       - name: Enforce clean formatting and whitespace
         # Do not convert an upstream cancellation or skipped Flutter setup into a false formatting failure.
@@ -292,7 +291,7 @@ jobs:
 
   build-ios:
     name: Verify iOS build
-    runs-on: macos-latest
+    runs-on: macos-latest # Native iOS builds require macOS/Xcode.
     defaults:
       run:
         working-directory: mobile

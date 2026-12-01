@@ -1,4 +1,7 @@
 name: Cleanup old Gitleaks artifacts
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 on:
   schedule:
@@ -14,13 +17,9 @@ on:
 permissions:
   actions: write
 
-concurrency:
-  group: cleanup-gitleaks-artifacts
-  cancel-in-progress: false
-
 jobs:
   cleanup:
-    name: Remove Gitleaks artifacts older than 30 days
+    name: Remove Gitleaks artifacts older than 14 days
     runs-on: ubuntu-latest
     steps:
       - name: Find and remove stale Gitleaks reports
@@ -32,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          cutoff_epoch="$(date -u -d '30 days ago' +%s)"
+          cutoff_epoch="$(date -u -d '14 days ago' +%s)"
           candidates_file="$(mktemp)"
           trap 'rm -f "$candidates_file"' EXIT
 

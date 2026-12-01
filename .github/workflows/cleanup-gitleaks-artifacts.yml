@@ -1,0 +1,61 @@
+name: Cleanup old Gitleaks artifacts
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # Daily at 03:17 UTC, away from the top of the hour.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List matching artifacts without deleting them.
+        type: boolean
+        default: true
+        required: true
+
+permissions:
+  actions: write
+
+concurrency:
+  group: cleanup-gitleaks-artifacts
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Remove Gitleaks artifacts older than 30 days
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find and remove stale Gitleaks reports
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+
+          cutoff_epoch="$(date -u -d '30 days ago' +%s)"
+          candidates_file="$(mktemp)"
+          trap 'rm -f "$candidates_file"' EXIT
+
+          # Collect every matching artifact before deleting any, so pagination stays stable.
+          gh api "repos/${REPOSITORY}/actions/artifacts?name=gitleaks-results.sarif&per_page=100" \
+            --paginate \
+            --jq '.artifacts[]
+              | select(.name == "gitleaks-results.sarif"
+                       and .expired == false
+                       and .created_at != null)
+              | [.id, .created_at]
+              | @tsv' > "$candidates_file"
+
+          while IFS=$'\t' read -r artifact_id created_at; do
+            [[ -n "$artifact_id" && -n "$created_at" ]] || continue
+            created_epoch="$(date -u -d "$created_at" +%s)"
+            (( created_epoch < cutoff_epoch )) || continue
+
+            if [[ "$DRY_RUN" == "true" ]]; then
+              echo "DRY RUN: would delete artifact id=${artifact_id}, created_at=${created_at}"
+            else
+              gh api --method DELETE \
+                "repos/${REPOSITORY}/actions/artifacts/${artifact_id}" > /dev/null
+              echo "Deleted artifact id=${artifact_id}, created_at=${created_at}"
+            fi
+          done < "$candidates_file"

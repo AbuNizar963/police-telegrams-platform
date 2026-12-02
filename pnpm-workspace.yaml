@@ -25,6 +25,7 @@ overrides:
   follow-redirects: ">=1.16.2"
   glob: ">=14.0.2"
   minimatch: ">=11.0.1"
+  websocket-driver: "0.8.1"
   esbuild: ">=0.25.0"
   postcss-selector-parser: ">=7.1.6"
 

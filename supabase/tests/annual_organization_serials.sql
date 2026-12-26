@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(11);
+SELECT plan(12);
 
 CREATE TEMP TABLE annual_serial_test_context (
   organization_id uuid NOT NULL,
@@ -214,6 +214,55 @@ SELECT results_eq(
   $$ VALUES (2026::integer) $$,
   'telegram trigger records the official year from telegramDate and organization timezone'
 );
+
+INSERT INTO public.telegrams (
+  "serialNumber",
+  "serialCode",
+  "verificationToken",
+  "telegramDate",
+  "createdByUserId",
+  "organizationId",
+  "currentOrganizationId",
+  "organizationSerialNumber",
+  "organizationSerialCode",
+  "creatorName",
+  subject,
+  recipient,
+  body,
+  classification,
+  priority,
+  category,
+  status
+)
+SELECT
+  coalesce((SELECT max("serialNumber") FROM public.telegrams), 0) + 100000,
+  'PGTAP-ANNUAL-TIMEZONE-BOUNDARY',
+  gen_random_uuid(),
+  '2025-12-31T22:30:00Z'::timestamptz,
+  (SELECT user_id FROM annual_serial_test_context),
+  organization_id,
+  organization_id,
+  47020,
+  'PGTAP-ANNUAL-TIMEZONE-47020',
+  'اختبار pgTAP',
+  'اختبار حدود السنة والمنطقة الزمنية',
+  'جهة الاختبار',
+  'تُحسب السنة وفق المنطقة الزمنية للجهة',
+  'normal',
+  'normal',
+  'administrative',
+  'draft'
+FROM annual_serial_test_context;
+
+SELECT results_eq(
+  $$ SELECT "organizationSerialYear"
+     FROM public.telegrams
+     WHERE "serialCode" = 'PGTAP-ANNUAL-TIMEZONE-BOUNDARY' $$,
+  $$ VALUES (2026::integer) $$,
+  'telegram year follows the organization timezone at the calendar-year boundary'
+);
+
+
 
 SELECT results_eq(
   $$ SELECT public.allocate_organization_serial(

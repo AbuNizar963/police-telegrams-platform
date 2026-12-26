@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(10);
+SELECT plan(11);
 
 CREATE TEMP TABLE annual_serial_test_context (
   organization_id uuid NOT NULL,
@@ -85,6 +85,8 @@ INSERT INTO public.telegram_routes (
   "fromOrganizationId",
   "toOrganizationId",
   "forwardedByUserId",
+  "routeSerialNumber",
+  "routeSerialCode",
   "incomingSerialNumber",
   "incomingSerialCode"
 )
@@ -93,6 +95,8 @@ SELECT
   context.organization_id,
   context.organization_id,
   context.user_id,
+  47010,
+  'POL-2025-06-15-47010',
   53000,
   'PGTAP-INCOMING-2025-53000'
 FROM annual_serial_test_context AS context
@@ -105,6 +109,15 @@ SELECT results_eq(
      WHERE "incomingSerialCode" = 'PGTAP-INCOMING-2025-53000' $$,
   $$ VALUES (2025::integer) $$,
   'route trigger derives incoming year from the original telegram date'
+);
+
+SELECT results_eq(
+  $$ SELECT route."routeSerialOrganizationId"::text || ':' || route."routeSerialYear"::text
+     FROM public.telegram_routes AS route
+     WHERE route."routeSerialCode" = 'POL-2025-06-15-47010' $$,
+  $$ SELECT organization_id::text || ':2025'
+     FROM annual_serial_test_context $$,
+  'outgoing route serial retains its issuing organization and official year'
 );
 
 SELECT results_eq(

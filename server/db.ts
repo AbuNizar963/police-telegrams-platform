@@ -648,11 +648,13 @@ export async function updateRouteOutgoingSerial(input: {
   serialNumber: number;
   serialCode: string;
   serialYear: number;
+  serialOrganizationId: string;
 }): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from("telegram_routes")
     .update({
       routeSerialNumber: input.serialNumber,
+      routeSerialOrganizationId: input.serialOrganizationId,
       routeSerialYear: input.serialYear,
       routeSerialCode: input.serialCode,
     })

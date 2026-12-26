@@ -148,6 +148,31 @@ import {
 import { parseTelegramWorkbookBase64 } from "./telegramImportWorkbook";
 import { parseImportedDate } from "./importedDate";
 
+function getOrganizationSerialYear(
+  dateValue: Date | string | null | undefined,
+  timezone: string
+): number {
+  const date =
+    dateValue instanceof Date
+      ? dateValue
+      : dateValue
+        ? new Date(dateValue)
+        : new Date();
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Official telegram date is invalid");
+  }
+  const year = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+    }).format(date)
+  );
+  if (!Number.isInteger(year) || year < 1 || year > 9999) {
+    throw new Error("Could not determine the official telegram year");
+  }
+  return year;
+}
+
 const classificationSchema = z.enum(["secret", "normal"]);
 const prioritySchema = z.enum(["slow", "normal", "urgent"]);
 const categorySchema = z.enum([
@@ -2732,26 +2757,36 @@ export const appRouter = router({
           route.fromOrganizationId
         );
         if (sourceSettings) {
+          const routeDate =
+            routedTelegram?.telegramDate ??
+            routedTelegram?.createdAt ??
+            new Date();
+          const routeSerialYear = getOrganizationSerialYear(
+            routeDate,
+            sourceSettings.timezone
+          );
           const outgoingSerialNumber =
             route.fromOrganizationId === routedTelegram?.organizationId &&
             routedTelegram.organizationSerialNumber
               ? routedTelegram.organizationSerialNumber
               : await allocateOrganizationSerialNumber(
                   route.fromOrganizationId,
-                  "outgoing"
+                  "outgoing",
+                  routeSerialYear
                 );
           const dateParts = new Intl.DateTimeFormat("en-CA", {
             timeZone: sourceSettings.timezone,
             year: "numeric",
             month: "2-digit",
             day: "2-digit",
-          }).formatToParts(new Date());
+          }).formatToParts(routeDate);
           const dateValues = Object.fromEntries(
             dateParts.map(part => [part.type, part.value])
           );
           await updateRouteOutgoingSerial({
             routeId: route.id,
             serialNumber: outgoingSerialNumber,
+            serialYear: routeSerialYear,
             serialCode: `${sourceSettings.serialPrefix}-${dateValues.year}-${dateValues.month}-${dateValues.day}-${String(outgoingSerialNumber).padStart(5, "0")}`,
           });
         }
@@ -2894,23 +2929,33 @@ export const appRouter = router({
               route.toOrganizationId
             );
             if (destinationSettings) {
+              const routeDate =
+                routedTelegram.telegramDate ??
+                routedTelegram.createdAt ??
+                new Date();
+              const routeSerialYear = getOrganizationSerialYear(
+                routeDate,
+                destinationSettings.timezone
+              );
               const incomingSerialNumber =
                 await allocateOrganizationSerialNumber(
                   route.toOrganizationId,
-                  "incoming"
+                  "incoming",
+                  routeSerialYear
                 );
               const dateParts = new Intl.DateTimeFormat("en-CA", {
                 timeZone: destinationSettings.timezone,
                 year: "numeric",
                 month: "2-digit",
                 day: "2-digit",
-              }).formatToParts(new Date());
+              }).formatToParts(routeDate);
               const dateValues = Object.fromEntries(
                 dateParts.map(part => [part.type, part.value])
               );
               await updateRouteIncomingSerial({
                 routeId: route.id,
                 serialNumber: incomingSerialNumber,
+                serialYear: routeSerialYear,
                 serialCode: `${destinationSettings.incomingSerialPrefix}-${dateValues.year}-${dateValues.month}-${dateValues.day}-${String(incomingSerialNumber).padStart(5, "0")}`,
               });
             }
@@ -3222,17 +3267,24 @@ export const appRouter = router({
         const organizationId = await getActiveUserOrganizationId(ctx.user);
         const numbering = await getOrCreateSettings(ctx.user.id);
         const numberSystem = normalizeNumberSystem(numbering.numberSystem);
+        const issuedAt = new Date();
+        const organizationSerialYear = getOrganizationSerialYear(
+          issuedAt,
+          numbering.timezone
+        );
         let organizationSerialNumber: number;
         if (input.requestedOrganizationSerialNumber === undefined) {
           organizationSerialNumber = await allocateOrganizationSerialNumber(
             organizationId,
-            "outgoing"
+            "outgoing",
+            organizationSerialYear
           );
         } else {
           try {
             organizationSerialNumber = await reserveOrganizationSerialNumber(
               organizationId,
-              input.requestedOrganizationSerialNumber
+              input.requestedOrganizationSerialNumber,
+              organizationSerialYear
             );
           } catch (error) {
             if (
@@ -3255,7 +3307,7 @@ export const appRouter = router({
           year: "numeric",
           month: "2-digit",
           day: "2-digit",
-        }).formatToParts(new Date());
+        }).formatToParts(issuedAt);
         const dateValues = Object.fromEntries(
           dateParts.map(part => [part.type, part.value])
         );
@@ -3314,6 +3366,7 @@ export const appRouter = router({
         try {
           telegram = await createTelegram({
             ...telegramInput,
+            telegramDate: issuedAt,
             serialNumber,
             serialCode,
             organizationSerialNumber,
@@ -3411,7 +3464,8 @@ export const appRouter = router({
               const targetOrganizationSerialNumber =
                 await allocateOrganizationSerialNumber(
                   organizationId,
-                  "outgoing"
+                  "outgoing",
+                  organizationSerialYear
                 );
               const targetSerialNumber = await allocateSerialNumber();
               const targetSerialCode = `${numbering.serialPrefix}-${dateCode}-${String(targetSerialNumber).padStart(5, "0")}`;

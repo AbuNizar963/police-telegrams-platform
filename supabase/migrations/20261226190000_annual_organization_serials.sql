@@ -30,6 +30,7 @@ ALTER TABLE public.telegrams
   ADD COLUMN IF NOT EXISTS "organizationSerialYear" integer;
 
 ALTER TABLE public.telegram_routes
+  ADD COLUMN IF NOT EXISTS "routeSerialOrganizationId" uuid REFERENCES public.organizations(id),
   ADD COLUMN IF NOT EXISTS "routeSerialYear" integer,
   ADD COLUMN IF NOT EXISTS "incomingSerialYear" integer;
 
@@ -50,13 +51,25 @@ WHERE telegram."organizationSerialNumber" IS NOT NULL
   AND telegram."organizationSerialYear" IS NULL;
 
 UPDATE public.telegram_routes AS route
+SET "routeSerialOrganizationId" = CASE
+  WHEN route."routeSerialNumber" IS NULL THEN NULL
+  WHEN route."approvalStatus" = 'approved'
+    THEN coalesce(source_organization."parentOrganizationId", route."fromOrganizationId")
+  ELSE route."fromOrganizationId"
+END
+FROM public.organizations AS source_organization
+WHERE source_organization.id = route."fromOrganizationId"
+  AND route."routeSerialNumber" IS NOT NULL
+  AND route."routeSerialOrganizationId" IS NULL;
+
+UPDATE public.telegram_routes AS route
 SET
   "routeSerialYear" = CASE
     WHEN route."routeSerialNumber" IS NOT NULL THEN extract(
       year FROM coalesce(telegram."telegramDate", telegram."createdAt", route."createdAt")
         AT TIME ZONE coalesce(
           (SELECT nullif(settings.timezone, '') FROM public.department_settings AS settings
-           WHERE settings."organizationId" = route."fromOrganizationId"),
+           WHERE settings."organizationId" = coalesce(route."routeSerialOrganizationId", route."fromOrganizationId")),
           'Asia/Damascus'
         )
     )::integer
@@ -114,7 +127,7 @@ BEGIN
     SELECT 1
     FROM public.telegram_routes
     WHERE "routeSerialNumber" IS NOT NULL
-    GROUP BY "fromOrganizationId", "routeSerialYear", "routeSerialNumber"
+    GROUP BY "routeSerialOrganizationId", "routeSerialYear", "routeSerialNumber"
     HAVING count(*) > 1
   ) THEN
     RAISE EXCEPTION 'Historical duplicate route outgoing serials exist; resolve them before enabling annual uniqueness';
@@ -181,7 +194,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS telegrams_org_year_serial_unique_idx
   WHERE "organizationSerialNumber" IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS telegram_routes_outgoing_year_serial_unique_idx
-  ON public.telegram_routes ("fromOrganizationId", "routeSerialYear", "routeSerialNumber")
+  ON public.telegram_routes ("routeSerialOrganizationId", "routeSerialYear", "routeSerialNumber")
   WHERE "routeSerialNumber" IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS telegram_routes_incoming_year_serial_unique_idx
@@ -240,10 +253,22 @@ BEGIN
   FROM public.telegrams AS telegram
   WHERE telegram.id = NEW."telegramId";
 
+  IF NEW."routeSerialNumber" IS NOT NULL THEN
+    NEW."routeSerialOrganizationId" := coalesce(
+      NEW."routeSerialOrganizationId",
+      NEW."fromOrganizationId"
+    );
+  ELSE
+    NEW."routeSerialOrganizationId" := NULL;
+  END IF;
+
   SELECT coalesce(nullif(settings.timezone, ''), 'Asia/Damascus')
     INTO source_timezone
   FROM public.department_settings AS settings
-  WHERE settings."organizationId" = NEW."fromOrganizationId";
+  WHERE settings."organizationId" = coalesce(
+    NEW."routeSerialOrganizationId",
+    NEW."fromOrganizationId"
+  );
 
   SELECT coalesce(nullif(settings.timezone, ''), 'Asia/Damascus')
     INTO destination_timezone
@@ -252,20 +277,30 @@ BEGIN
 
   IF NEW."routeSerialNumber" IS NULL THEN
     NEW."routeSerialYear" := NULL;
-  ELSE
-    NEW."routeSerialYear" := extract(
-      year FROM coalesce(telegram_date, NEW."createdAt", now())
-        AT TIME ZONE coalesce(source_timezone, 'Asia/Damascus')
-    )::integer;
+  ELSIF NEW."routeSerialYear" IS NULL THEN
+    NEW."routeSerialYear" := coalesce(
+      substring(
+        NEW."routeSerialCode" from '([0-9]{4})-[0-9]{2}-[0-9]{2}-[0-9]+$'
+      )::integer,
+      extract(
+        year FROM coalesce(telegram_date, NEW."createdAt", now())
+          AT TIME ZONE coalesce(source_timezone, 'Asia/Damascus')
+      )::integer
+    );
   END IF;
 
   IF NEW."incomingSerialNumber" IS NULL THEN
     NEW."incomingSerialYear" := NULL;
-  ELSE
-    NEW."incomingSerialYear" := extract(
-      year FROM coalesce(telegram_date, NEW."createdAt", now())
-        AT TIME ZONE coalesce(destination_timezone, 'Asia/Damascus')
-    )::integer;
+  ELSIF NEW."incomingSerialYear" IS NULL THEN
+    NEW."incomingSerialYear" := coalesce(
+      substring(
+        NEW."incomingSerialCode" from '([0-9]{4})-[0-9]{2}-[0-9]{2}-[0-9]+$'
+      )::integer,
+      extract(
+        year FROM coalesce(telegram_date, NEW."createdAt", now())
+          AT TIME ZONE coalesce(destination_timezone, 'Asia/Damascus')
+      )::integer
+    );
   END IF;
 
   RETURN NEW;
@@ -323,7 +358,7 @@ BEGIN
     UPDATE public.organization_serial_counters
     SET "nextSerial" = least("nextSerial", OLD."routeSerialNumber"),
         "updatedAt" = now()
-    WHERE "organizationId" = OLD."fromOrganizationId"
+    WHERE "organizationId" = coalesce(OLD."routeSerialOrganizationId", OLD."fromOrganizationId")
       AND direction = 'outgoing'
       AND "serialYear" = OLD."routeSerialYear";
   END IF;
@@ -416,7 +451,7 @@ BEGIN
       UNION
       SELECT "routeSerialNumber"::bigint AS serial
       FROM public.telegram_routes
-      WHERE "fromOrganizationId" = p_organization_id
+      WHERE "routeSerialOrganizationId" = p_organization_id
         AND "routeSerialYear" = p_serial_year
         AND "routeSerialNumber" IS NOT NULL
         AND "routeSerialNumber" >= candidate
@@ -566,7 +601,7 @@ BEGIN
     UNION
     SELECT "routeSerialNumber"::bigint AS serial
     FROM public.telegram_routes
-    WHERE "fromOrganizationId" = p_organization_id
+    WHERE "routeSerialOrganizationId" = p_organization_id
       AND "routeSerialYear" = p_serial_year
       AND "routeSerialNumber" IS NOT NULL
       AND "routeSerialNumber" >= candidate
@@ -682,7 +717,7 @@ BEGIN
       AND "organizationSerialNumber" = p_serial_number
   ) OR EXISTS (
     SELECT 1 FROM public.telegram_routes
-    WHERE "fromOrganizationId" = p_organization_id
+    WHERE "routeSerialOrganizationId" = p_organization_id
       AND "routeSerialYear" = p_serial_year
       AND "routeSerialNumber" = p_serial_number
   ) OR EXISTS (
@@ -800,6 +835,7 @@ DECLARE
   route_serial integer;
   route_serial_code varchar(48);
   route_serial_year integer;
+  route_serial_organization_id uuid;
   settings_row public.department_settings%ROWTYPE;
   reason_value text := nullif(trim(coalesce(p_reason, '')), '');
 BEGIN
@@ -853,6 +889,8 @@ BEGIN
       message = 'A reason is required when rejecting a route';
   END IF;
 
+  route_serial_organization_id := route_row."routeSerialOrganizationId";
+
   IF p_approved AND route_row."routeSerialNumber" IS NULL THEN
     IF approver_org_id IS NULL THEN
       SELECT id INTO approver_org_id
@@ -873,6 +911,7 @@ BEGIN
       'outgoing',
       route_serial_year
     );
+    route_serial_organization_id := approver_org_id;
 
     route_serial_code := coalesce(nullif(settings_row."serialPrefix", ''), 'POL') || '-' ||
       to_char(
@@ -892,6 +931,7 @@ BEGIN
       "approvalReason" = reason_value,
       "routeSerialNumber" = route_serial,
       "routeSerialCode" = route_serial_code,
+      "routeSerialOrganizationId" = route_serial_organization_id,
       "routeSerialYear" = coalesce(route_serial_year, route_row."routeSerialYear")
   WHERE id = p_route_id
   RETURNING * INTO route_row;

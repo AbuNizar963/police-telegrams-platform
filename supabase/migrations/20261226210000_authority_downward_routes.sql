@@ -11,7 +11,7 @@ CREATE OR REPLACE FUNCTION public.route_telegram(
 RETURNS public.telegram_routes
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = pg_catalog, public
 AS $$
 DECLARE
   telegram_row public.telegrams%rowtype;

@@ -160,7 +160,7 @@ BEGIN
 END;
 $$;
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -195,7 +195,7 @@ BEGIN
       NOT VALID;
   END IF;
 END;
-$;
+$$;
 
 ALTER TABLE public.telegrams
   VALIDATE CONSTRAINT telegrams_org_serial_year_consistency;

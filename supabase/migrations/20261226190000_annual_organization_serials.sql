@@ -353,13 +353,6 @@ CREATE OR REPLACE FUNCTION public.allocate_organization_serial(
 )
 RETURNS integer
 LANGUAGE plpgsql
-SCREATE OR REPLACE FUNCTION public.allocate_organization_serial(
-  p_organization_id uuid,
-  p_direction text,
-  p_serial_year integer
-)
-RETURNS integer
-LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$

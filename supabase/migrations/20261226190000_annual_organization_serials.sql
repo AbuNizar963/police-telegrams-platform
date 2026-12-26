@@ -1,0 +1,720 @@
+-- Annual organization-facing serial numbers.
+-- The global serialNumber remains an immutable, globally unique internal identifier.
+-- Official numbers restart per calendar year, organization, and direction.
+
+ALTER TABLE public.telegrams
+  ADD COLUMN IF NOT EXISTS "organizationSerialYear" integer;
+
+ALTER TABLE public.telegram_routes
+  ADD COLUMN IF NOT EXISTS "routeSerialYear" integer,
+  ADD COLUMN IF NOT EXISTS "incomingSerialYear" integer;
+
+-- Backfill historical years without changing any historical serial number/code.
+UPDATE public.telegrams AS telegram
+SET "organizationSerialYear" = extract(
+  year FROM coalesce(telegram."telegramDate", telegram."createdAt")
+    AT TIME ZONE coalesce(nullif(settings.timezone, ''), 'Asia/Damascus')
+)::integer
+FROM public.department_settings AS settings
+WHERE settings."organizationId" = telegram."organizationId"
+  AND telegram."organizationSerialNumber" IS NOT NULL
+  AND telegram."organizationSerialYear" IS NULL;
+
+UPDATE public.telegram_routes AS route
+SET
+  "routeSerialYear" = CASE
+    WHEN route."routeSerialNumber" IS NOT NULL THEN extract(
+      year FROM coalesce(telegram."telegramDate", telegram."createdAt", route."createdAt")
+        AT TIME ZONE coalesce(nullif(source_settings.timezone, ''), 'Asia/Damascus')
+    )::integer
+    ELSE NULL
+  END,
+  "incomingSerialYear" = CASE
+    WHEN route."incomingSerialNumber" IS NOT NULL THEN extract(
+      year FROM coalesce(telegram."telegramDate", telegram."createdAt", route."createdAt")
+        AT TIME ZONE coalesce(nullif(destination_settings.timezone, ''), 'Asia/Damascus')
+    )::integer
+    ELSE NULL
+  END
+FROM public.telegrams AS telegram
+LEFT JOIN public.department_settings AS source_settings
+  ON source_settings."organizationId" = route."fromOrganizationId"
+LEFT JOIN public.department_settings AS destination_settings
+  ON destination_settings."organizationId" = route."toOrganizationId"
+WHERE telegram.id = route."telegramId"
+  AND (
+    (route."routeSerialNumber" IS NOT NULL AND route."routeSerialYear" IS NULL)
+    OR
+    (route."incomingSerialNumber" IS NOT NULL AND route."incomingSerialYear" IS NULL)
+  );
+
+-- Fail safely rather than altering old records if the historical data already
+-- contains duplicate official numbers in the same organization/year/direction.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.telegrams
+    WHERE "organizationSerialNumber" IS NOT NULL
+    GROUP BY "organizationId", "organizationSerialYear", "organizationSerialNumber"
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Historical duplicate outgoing organization serials exist; resolve them before enabling annual uniqueness';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.telegram_routes
+    WHERE "routeSerialNumber" IS NOT NULL
+    GROUP BY "fromOrganizationId", "routeSerialYear", "routeSerialNumber"
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Historical duplicate route outgoing serials exist; resolve them before enabling annual uniqueness';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.telegram_routes
+    WHERE "incomingSerialNumber" IS NOT NULL
+    GROUP BY "toOrganizationId", "incomingSerialYear", "incomingSerialNumber"
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Historical duplicate incoming organization serials exist; resolve them before enabling annual uniqueness';
+  END IF;
+END;
+$$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS telegrams_org_year_serial_unique_idx
+  ON public.telegrams ("organizationId", "organizationSerialYear", "organizationSerialNumber")
+  WHERE "organizationSerialNumber" IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS telegram_routes_outgoing_year_serial_unique_idx
+  ON public.telegram_routes ("fromOrganizationId", "routeSerialYear", "routeSerialNumber")
+  WHERE "routeSerialNumber" IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS telegram_routes_incoming_year_serial_unique_idx
+  ON public.telegram_routes ("toOrganizationId", "incomingSerialYear", "incomingSerialNumber")
+  WHERE "incomingSerialNumber" IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.set_telegram_organization_serial_year()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  organization_timezone text;
+BEGIN
+  IF NEW."organizationSerialNumber" IS NULL THEN
+    NEW."organizationSerialYear" := NULL;
+    RETURN NEW;
+  END IF;
+
+  SELECT coalesce(nullif(settings.timezone, ''), 'Asia/Damascus')
+    INTO organization_timezone
+  FROM public.department_settings AS settings
+  WHERE settings."organizationId" = NEW."organizationId";
+
+  NEW."organizationSerialYear" := extract(
+    year FROM coalesce(NEW."telegramDate", NEW."createdAt", now())
+      AT TIME ZONE coalesce(organization_timezone, 'Asia/Damascus')
+  )::integer;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS telegrams_set_organization_serial_year ON public.telegrams;
+CREATE TRIGGER telegrams_set_organization_serial_year
+BEFORE INSERT OR UPDATE OF
+  "organizationId", "organizationSerialNumber", "telegramDate", "createdAt"
+ON public.telegrams
+FOR EACH ROW
+EXECUTE FUNCTION public.set_telegram_organization_serial_year();
+
+CREATE OR REPLACE FUNCTION public.set_route_organization_serial_year()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  telegram_date timestamptz;
+  source_timezone text;
+  destination_timezone text;
+BEGIN
+  SELECT coalesce(telegram."telegramDate", telegram."createdAt", NEW."createdAt")
+    INTO telegram_date
+  FROM public.telegrams AS telegram
+  WHERE telegram.id = NEW."telegramId";
+
+  SELECT coalesce(nullif(settings.timezone, ''), 'Asia/Damascus')
+    INTO source_timezone
+  FROM public.department_settings AS settings
+  WHERE settings."organizationId" = NEW."fromOrganizationId";
+
+  SELECT coalesce(nullif(settings.timezone, ''), 'Asia/Damascus')
+    INTO destination_timezone
+  FROM public.department_settings AS settings
+  WHERE settings."organizationId" = NEW."toOrganizationId";
+
+  IF NEW."routeSerialNumber" IS NULL THEN
+    NEW."routeSerialYear" := NULL;
+  ELSE
+    NEW."routeSerialYear" := extract(
+      year FROM coalesce(telegram_date, NEW."createdAt", now())
+        AT TIME ZONE coalesce(source_timezone, 'Asia/Damascus')
+    )::integer;
+  END IF;
+
+  IF NEW."incomingSerialNumber" IS NULL THEN
+    NEW."incomingSerialYear" := NULL;
+  ELSE
+    NEW."incomingSerialYear" := extract(
+      year FROM coalesce(telegram_date, NEW."createdAt", now())
+        AT TIME ZONE coalesce(destination_timezone, 'Asia/Damascus')
+    )::integer;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS telegram_routes_set_organization_serial_year ON public.telegram_routes;
+CREATE TRIGGER telegram_routes_set_organization_serial_year
+BEFORE INSERT OR UPDATE OF
+  "telegramId", "fromOrganizationId", "toOrganizationId",
+  "routeSerialNumber", "incomingSerialNumber", "createdAt"
+ON public.telegram_routes
+FOR EACH ROW
+EXECUTE FUNCTION public.set_route_organization_serial_year();
+
+CREATE OR REPLACE FUNCTION public.allocate_organization_serial(
+  p_organization_id uuid,
+  p_direction text,
+  p_serial_year integer
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  settings_row public.department_settings%ROWTYPE;
+  configured_start bigint;
+  candidate bigint;
+BEGIN
+  IF p_direction NOT IN ('outgoing', 'incoming') THEN
+    RAISE EXCEPTION 'Invalid serial direction' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_serial_year < 1 OR p_serial_year > 9999 THEN
+    RAISE EXCEPTION 'Invalid serial year' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO settings_row
+  FROM public.department_settings
+  WHERE "organizationId" = p_organization_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Organization settings not found';
+  END IF;
+
+  configured_start := CASE
+    WHEN p_direction = 'incoming'
+      THEN greatest(coalesce(settings_row."incomingSerialStart", settings_row."serialStart", 1), 1)
+    ELSE greatest(coalesce(settings_row."serialStart", 1), 1)
+  END;
+
+  IF p_direction = 'outgoing' THEN
+    WITH used AS (
+      SELECT "organizationSerialNumber"::bigint AS serial
+      FROM public.telegrams
+      WHERE "organizationId" = p_organization_id
+        AND "organizationSerialYear" = p_serial_year
+        AND "organizationSerialNumber" IS NOT NULL
+        AND "organizationSerialNumber" >= configured_start
+      UNION
+      SELECT "routeSerialNumber"::bigint AS serial
+      FROM public.telegram_routes
+      WHERE "fromOrganizationId" = p_organization_id
+        AND "routeSerialYear" = p_serial_year
+        AND "routeSerialNumber" IS NOT NULL
+        AND "routeSerialNumber" >= configured_start
+    ),
+    gaps AS (
+      SELECT serial, lead(serial) OVER (ORDER BY serial) AS next_serial
+      FROM used
+    )
+    SELECT CASE
+      WHEN NOT EXISTS (SELECT 1 FROM used WHERE serial = configured_start)
+        THEN configured_start
+      ELSE coalesce(
+        (
+          SELECT serial + 1
+          FROM gaps
+          WHERE next_serial IS NULL OR next_serial > serial + 1
+          ORDER BY serial
+          LIMIT 1
+        ),
+        configured_start
+      )
+    END
+    INTO candidate;
+  ELSE
+    WITH used AS (
+      SELECT "incomingSerialNumber"::bigint AS serial
+      FROM public.telegram_routes
+      WHERE "toOrganizationId" = p_organization_id
+        AND "incomingSerialYear" = p_serial_year
+        AND "incomingSerialNumber" IS NOT NULL
+        AND "incomingSerialNumber" >= configured_start
+    ),
+    gaps AS (
+      SELECT serial, lead(serial) OVER (ORDER BY serial) AS next_serial
+      FROM used
+    )
+    SELECT CASE
+      WHEN NOT EXISTS (SELECT 1 FROM used WHERE serial = configured_start)
+        THEN configured_start
+      ELSE coalesce(
+        (
+          SELECT serial + 1
+          FROM gaps
+          WHERE next_serial IS NULL OR next_serial > serial + 1
+          ORDER BY serial
+          LIMIT 1
+        ),
+        configured_start
+      )
+    END
+    INTO candidate;
+  END IF;
+
+  IF candidate >= 2147483647 THEN
+    RAISE EXCEPTION 'Organization serial number limit reached'
+      USING ERRCODE = '22003';
+  END IF;
+
+  IF p_direction = 'outgoing' THEN
+    UPDATE public.department_settings
+    SET "nextOutgoingSerial" = (candidate + 1)::integer,
+        "updatedAt" = now()
+    WHERE id = settings_row.id;
+  ELSE
+    UPDATE public.department_settings
+    SET "nextIncomingSerial" = (candidate + 1)::integer,
+        "updatedAt" = now()
+    WHERE id = settings_row.id;
+  END IF;
+
+  RETURN candidate::integer;
+END;
+$$;
+
+-- Backward-compatible wrapper: older callers receive the current year in the
+-- organization's own timezone. Date-specific callers use the three-argument API.
+CREATE OR REPLACE FUNCTION public.allocate_organization_serial(
+  p_organization_id uuid,
+  p_direction text
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  organization_timezone text;
+  serial_year integer;
+BEGIN
+  SELECT coalesce(nullif(timezone, ''), 'Asia/Damascus')
+    INTO organization_timezone
+  FROM public.department_settings
+  WHERE "organizationId" = p_organization_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Organization settings not found';
+  END IF;
+
+  serial_year := extract(year FROM now() AT TIME ZONE organization_timezone)::integer;
+  RETURN public.allocate_organization_serial(p_organization_id, p_direction, serial_year);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.preview_organization_outgoing_serial(
+  p_organization_id uuid,
+  p_serial_year integer
+)
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  settings_row public.department_settings%ROWTYPE;
+  configured_start bigint;
+  candidate bigint;
+BEGIN
+  IF p_serial_year < 1 OR p_serial_year > 9999 THEN
+    RAISE EXCEPTION 'Invalid serial year' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO settings_row
+  FROM public.department_settings
+  WHERE "organizationId" = p_organization_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Organization settings not found';
+  END IF;
+
+  configured_start := greatest(coalesce(settings_row."serialStart", 1), 1);
+
+  WITH used AS (
+    SELECT "organizationSerialNumber"::bigint AS serial
+    FROM public.telegrams
+    WHERE "organizationId" = p_organization_id
+      AND "organizationSerialYear" = p_serial_year
+      AND "organizationSerialNumber" IS NOT NULL
+      AND "organizationSerialNumber" >= configured_start
+    UNION
+    SELECT "routeSerialNumber"::bigint AS serial
+    FROM public.telegram_routes
+    WHERE "fromOrganizationId" = p_organization_id
+      AND "routeSerialYear" = p_serial_year
+      AND "routeSerialNumber" IS NOT NULL
+      AND "routeSerialNumber" >= configured_start
+  ),
+  gaps AS (
+    SELECT serial, lead(serial) OVER (ORDER BY serial) AS next_serial
+    FROM used
+  )
+  SELECT CASE
+    WHEN NOT EXISTS (SELECT 1 FROM used WHERE serial = configured_start)
+      THEN configured_start
+    ELSE coalesce(
+      (
+        SELECT serial + 1
+        FROM gaps
+        WHERE next_serial IS NULL OR next_serial > serial + 1
+        ORDER BY serial
+        LIMIT 1
+      ),
+      configured_start
+    )
+  END
+  INTO candidate;
+
+  IF candidate >= 2147483647 THEN
+    RAISE EXCEPTION 'Organization serial number limit reached'
+      USING ERRCODE = '22003';
+  END IF;
+
+  RETURN candidate::integer;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.preview_organization_outgoing_serial(
+  p_organization_id uuid
+)
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  organization_timezone text;
+  serial_year integer;
+BEGIN
+  SELECT coalesce(nullif(timezone, ''), 'Asia/Damascus')
+    INTO organization_timezone
+  FROM public.department_settings
+  WHERE "organizationId" = p_organization_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Organization settings not found';
+  END IF;
+
+  serial_year := extract(year FROM now() AT TIME ZONE organization_timezone)::integer;
+  RETURN public.preview_organization_outgoing_serial(p_organization_id, serial_year);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.reserve_organization_outgoing_serial(
+  p_organization_id uuid,
+  p_serial_number integer,
+  p_serial_year integer
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  settings_row public.department_settings%ROWTYPE;
+  configured_start bigint;
+BEGIN
+  IF p_serial_number < 1 OR p_serial_year < 1 OR p_serial_year > 9999 THEN
+    RAISE EXCEPTION 'Invalid organization serial number or year'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO settings_row
+  FROM public.department_settings
+  WHERE "organizationId" = p_organization_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Organization settings not found';
+  END IF;
+
+  configured_start := greatest(coalesce(settings_row."serialStart", 1), 1);
+  IF p_serial_number < configured_start THEN
+    RAISE EXCEPTION 'Telegram serial number is below the configured starting number'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.telegrams
+    WHERE "organizationId" = p_organization_id
+      AND "organizationSerialYear" = p_serial_year
+      AND "organizationSerialNumber" = p_serial_number
+  ) OR EXISTS (
+    SELECT 1 FROM public.telegram_routes
+    WHERE "fromOrganizationId" = p_organization_id
+      AND "routeSerialYear" = p_serial_year
+      AND "routeSerialNumber" = p_serial_number
+  ) THEN
+    RAISE EXCEPTION 'رقم البرقية مستخدم بالفعل لهذه الجهة'
+      USING ERRCODE = '23505';
+  END IF;
+
+  UPDATE public.department_settings
+  SET "nextOutgoingSerial" = greatest(
+        coalesce("nextOutgoingSerial", configured_start),
+        p_serial_number + 1
+      ),
+      "updatedAt" = now()
+  WHERE id = settings_row.id;
+
+  RETURN p_serial_number;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.reserve_organization_outgoing_serial(
+  p_organization_id uuid,
+  p_serial_number integer
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  organization_timezone text;
+  serial_year integer;
+BEGIN
+  SELECT coalesce(nullif(timezone, ''), 'Asia/Damascus')
+    INTO organization_timezone
+  FROM public.department_settings
+  WHERE "organizationId" = p_organization_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Organization settings not found';
+  END IF;
+
+  serial_year := extract(year FROM now() AT TIME ZONE organization_timezone)::integer;
+  RETURN public.reserve_organization_outgoing_serial(
+    p_organization_id, p_serial_number, serial_year
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.allocate_organization_serial(uuid, text, integer)
+  FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.allocate_organization_serial(uuid, text, integer)
+  TO service_role;
+REVOKE ALL ON FUNCTION public.allocate_organization_serial(uuid, text)
+  FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.allocate_organization_serial(uuid, text)
+  TO service_role;
+
+REVOKE ALL ON FUNCTION public.preview_organization_outgoing_serial(uuid, integer)
+  FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.preview_organization_outgoing_serial(uuid, integer)
+  TO service_role;
+REVOKE ALL ON FUNCTION public.preview_organization_outgoing_serial(uuid)
+  FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.preview_organization_outgoing_serial(uuid)
+  TO service_role;
+
+REVOKE ALL ON FUNCTION public.reserve_organization_outgoing_serial(uuid, integer, integer)
+  FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reserve_organization_outgoing_serial(uuid, integer, integer)
+  TO service_role;
+REVOKE ALL ON FUNCTION public.reserve_organization_outgoing_serial(uuid, integer)
+  FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reserve_organization_outgoing_serial(uuid, integer)
+  TO service_role;
+
+REVOKE ALL ON FUNCTION public.set_telegram_organization_serial_year()
+  FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.set_route_organization_serial_year()
+  FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.approve_telegram_route(integer, integer, boolean, text)
+  FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.approve_telegram_route(integer, integer, boolean, text)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.approve_telegram_route(
+  p_route_id integer,
+  p_approver_user_id integer,
+  p_approved boolean,
+  p_reason text DEFAULT NULL
+)
+RETURNS public.telegram_routes
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  route_row public.telegram_routes%ROWTYPE;
+  telegram_row public.telegrams%ROWTYPE;
+  source_org public.organizations%ROWTYPE;
+  approver_org_id uuid;
+  route_serial integer;
+  route_serial_code varchar(48);
+  route_serial_year integer;
+  settings_row public.department_settings%ROWTYPE;
+  reason_value text := nullif(trim(coalesce(p_reason, '')), '');
+BEGIN
+  SELECT * INTO route_row
+  FROM public.telegram_routes
+  WHERE id = p_route_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR route_row."approvalStatus" <> 'pending' THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'Route is not awaiting approval';
+  END IF;
+
+  SELECT * INTO telegram_row
+  FROM public.telegrams
+  WHERE id = route_row."telegramId"
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING errcode = 'P0002', message = 'Telegram not found';
+  END IF;
+
+  SELECT * INTO source_org
+  FROM public.organizations
+  WHERE id = route_row."fromOrganizationId";
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING errcode = 'P0002', message = 'Source organization not found';
+  END IF;
+
+  SELECT membership."organizationId"
+    INTO approver_org_id
+  FROM public.organization_memberships AS membership
+  WHERE membership."userId" = p_approver_user_id
+    AND membership."isActive" = true
+    AND membership.role IN ('system_admin', 'organization_admin', 'reviewer')
+    AND membership."organizationId" = source_org."parentOrganizationId"
+  LIMIT 1;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.users AS user_row
+    WHERE user_row.id = p_approver_user_id AND user_row.role = 'admin'
+  ) AND approver_org_id IS NULL THEN
+    RAISE EXCEPTION USING
+      errcode = '42501',
+      message = 'Only the immediate higher authority may decide this route';
+  END IF;
+
+  IF NOT p_approved AND reason_value IS NULL THEN
+    RAISE EXCEPTION USING
+      errcode = '22023',
+      message = 'A reason is required when rejecting a route';
+  END IF;
+
+  IF p_approved AND route_row."routeSerialNumber" IS NULL THEN
+    IF approver_org_id IS NULL THEN
+      SELECT id INTO approver_org_id
+      FROM public.organizations
+      WHERE id = source_org."parentOrganizationId";
+    END IF;
+
+    SELECT * INTO settings_row
+    FROM public.department_settings
+    WHERE "organizationId" = approver_org_id;
+
+    route_serial_year := extract(
+      year FROM coalesce(telegram_row."telegramDate", telegram_row."createdAt")
+        AT TIME ZONE coalesce(nullif(settings_row.timezone, ''), 'Asia/Damascus')
+    )::integer;
+    route_serial := public.allocate_organization_serial(
+      approver_org_id,
+      'outgoing',
+      route_serial_year
+    );
+
+    route_serial_code := coalesce(nullif(settings_row."serialPrefix", ''), 'POL') || '-' ||
+      to_char(
+        coalesce(telegram_row."telegramDate", telegram_row."createdAt")
+          AT TIME ZONE coalesce(nullif(settings_row.timezone, ''), 'Asia/Damascus'),
+        'YYYY-MM-DD'
+      ) || '-' || lpad(route_serial::text, 5, '0');
+  ELSE
+    route_serial := route_row."routeSerialNumber";
+    route_serial_code := route_row."routeSerialCode";
+  END IF;
+
+  UPDATE public.telegram_routes
+  SET "approvalStatus" = CASE WHEN p_approved THEN 'approved' ELSE 'rejected' END,
+      "approvedByUserId" = p_approver_user_id,
+      "approvedAt" = now(),
+      "approvalReason" = reason_value,
+      "routeSerialNumber" = route_serial,
+      "routeSerialCode" = route_serial_code,
+      "routeSerialYear" = coalesce(route_serial_year, route_row."routeSerialYear")
+  WHERE id = p_route_id
+  RETURNING * INTO route_row;
+
+  IF p_approved THEN
+    UPDATE public.telegrams
+    SET "currentOrganizationId" = route_row."toOrganizationId",
+        status = 'forwarded',
+        "workflowReason" = coalesce(route_row.note, "workflowReason"),
+        "updatedAt" = now()
+    WHERE id = route_row."telegramId";
+
+    INSERT INTO public.telegram_actions (
+      "telegramId", "actorUserId", action, "fromStatus", "toStatus", reason, metadata
+    ) VALUES (
+      route_row."telegramId", p_approver_user_id, 'telegram.route.approved',
+      telegram_row.status, 'forwarded', reason_value,
+      jsonb_build_object(
+        'routeId', route_row.id,
+        'routeSerialCode', route_row."routeSerialCode",
+        'approvedByUserId', p_approver_user_id,
+        'fromOrganizationId', route_row."fromOrganizationId",
+        'toOrganizationId', route_row."toOrganizationId"
+      )::text
+    );
+  ELSE
+    INSERT INTO public.telegram_actions (
+      "telegramId", "actorUserId", action, "fromStatus", "toStatus", reason, metadata
+    ) VALUES (
+      route_row."telegramId", p_approver_user_id, 'telegram.route.rejected',
+      telegram_row.status, telegram_row.status, reason_value,
+      jsonb_build_object('routeId', route_row.id, 'rejectedByUserId', p_approver_user_id)::text
+    );
+  END IF;
+
+  RETURN route_row;
+END;
+$$;
+

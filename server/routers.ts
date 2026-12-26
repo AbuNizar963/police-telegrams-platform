@@ -2770,44 +2770,9 @@ export const appRouter = router({
           note: input.note ?? null,
         });
 
-        const routedTelegram = await getTelegramById(input.id);
-        const sourceSettings = await getOrganizationSettings(
-          route.fromOrganizationId
-        );
-        if (sourceSettings) {
-          const routeDate = getOfficialTelegramDate(
-            routedTelegram?.telegramDate ?? routedTelegram?.createdAt
-          );
-          const routeSerialYear = getOrganizationSerialYear(
-            routeDate,
-            sourceSettings.timezone
-          );
-          const outgoingSerialNumber =
-            route.fromOrganizationId === routedTelegram?.organizationId &&
-            routedTelegram.organizationSerialNumber
-              ? routedTelegram.organizationSerialNumber
-              : await allocateOrganizationSerialNumber(
-                  route.fromOrganizationId,
-                  "outgoing",
-                  routeSerialYear
-                );
-          const dateParts = new Intl.DateTimeFormat("en-CA", {
-            timeZone: sourceSettings.timezone,
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          }).formatToParts(routeDate);
-          const dateValues = Object.fromEntries(
-            dateParts.map(part => [part.type, part.value])
-          );
-          await updateRouteOutgoingSerial({
-            routeId: route.id,
-            serialNumber: outgoingSerialNumber,
-            serialYear: routeSerialYear,
-            serialOrganizationId: route.fromOrganizationId,
-            serialCode: `${sourceSettings.serialPrefix}-${dateValues.year}-${dateValues.month}-${dateValues.day}-${String(outgoingSerialNumber).padStart(5, "0")}`,
-          });
-        }
+        // Route requests remain unnumbered while awaiting authority approval.
+        // approve_telegram_route allocates the outgoing serial in the approving
+        // authority's register, not in the originating unit's register.
 
         await writeAuditLog({
           ...getRequestAuditContext(ctx.req),

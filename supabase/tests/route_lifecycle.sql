@@ -256,7 +256,7 @@ join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
 where actor.name = 'Test Governorate A Approver';
 
 select lives_ok(
-  $
+  $$
     select public.route_telegram(
       telegram.id,
       governorate_a.id,
@@ -269,7 +269,7 @@ select lives_ok(
     join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
     join public.users as actor on actor.name = 'Test Governorate A Approver'
     where telegram."serialCode" = 'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004'
-  $,
+  $$,
   'the higher authority can route directly to its subordinate'
 );
 
@@ -344,7 +344,7 @@ join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
 where actor.name = 'Test Route Actor';
 
 select lives_ok(
-  $
+  $$
     select public.route_telegram(
       telegram.id,
       unit_a.id,
@@ -357,12 +357,12 @@ select lives_ok(
     join public.organizations as station_a on station_a.code = 'TEST-ROUTE-STATION-A'
     join public.users as actor on actor.name = 'Test Route Actor'
     where telegram."serialCode" = 'TEST-ROUTE-SIBLING-9100005'
-  $,
+  $$,
   'a subordinate may request a sibling handoff for higher-authority approval'
 );
 
 select lives_ok(
-  $
+  $$
     select public.approve_telegram_route(
       route.id,
       approver.id,
@@ -373,7 +373,7 @@ select lives_ok(
     join public.telegrams as telegram on telegram.id = route."telegramId"
     join public.users as approver on approver.name = 'Test Governorate A Approver'
     where telegram."serialCode" = 'TEST-ROUTE-SIBLING-9100005'
-  $,
+  $$,
   'the higher authority approves and issues the sibling handoff'
 );
 

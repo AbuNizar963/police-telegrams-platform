@@ -157,7 +157,6 @@ BEGIN
       ON route."routeSerialOrganizationId" = telegram."organizationId"
      AND route."routeSerialYear" = telegram."organizationSerialYear"
      AND route."routeSerialNumber" = telegram."organizationSerialNumber"
-     AND route."telegramId" <> telegram.id
     WHERE telegram."organizationSerialNumber" IS NOT NULL
       AND route."routeSerialNumber" IS NOT NULL
   ) THEN

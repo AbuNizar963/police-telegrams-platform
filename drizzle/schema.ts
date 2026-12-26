@@ -398,6 +398,10 @@ export const telegrams = pgTable(
     index("telegrams_created_at_idx").on(table.createdAt),
     index("telegrams_classification_idx").on(table.classification),
     uniqueIndex("telegrams_idempotency_key_idx").on(table.idempotencyKey),
+    check(
+      "telegrams_org_serial_year_consistency",
+      sql`(${table.organizationSerialNumber} is null) = (${table.organizationSerialYear} is null)`
+    ),
   ]
 );
 

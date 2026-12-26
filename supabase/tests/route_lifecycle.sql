@@ -338,7 +338,9 @@ select ok(
     join public.telegrams as telegram on telegram.id = route."telegramId"
     where telegram."serialCode" = 'TEST-ROUTE-DIRECT-9100001'
       and route."approvalStatus" = 'approved'
-      and route."routeSerialCode" is not null
+      and route."routeSerialCode" is null
+      and route."routeSerialNumber" is null
+      and route."routeSerialOrganizationId" is null
       and route."incomingSerialCode" is not null
       and route."incomingSerialNumber" is not null
       and telegram.status = 'forwarded'
@@ -348,18 +350,18 @@ select ok(
 
 select is(
   (
-    select route."routeSerialOrganizationId"::text || ':' ||
-           telegram."organizationSerialNumber"::text
+    select (
+      route."routeSerialNumber" is null
+      and route."routeSerialOrganizationId" is null
+      and route."incomingSerialNumber" is not null
+      and telegram."organizationSerialNumber" = 15
+    )
     from public.telegram_routes as route
     join public.telegrams as telegram on telegram.id = route."telegramId"
     where telegram."serialCode" = 'TEST-ROUTE-DIRECT-9100001'
   ),
-  (
-    select organization.id::text || ':15'
-    from public.organizations as organization
-    where organization.code = 'TEST-ROUTE-GOV-A'
-  ),
-  'the authority owns the new outgoing serial while the original telegram number remains unchanged'
+  true,
+  'the authority records the original telegram in its incoming register without issuing a new outgoing number'
 );
 
 insert into public.telegrams (

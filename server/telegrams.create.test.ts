@@ -360,6 +360,11 @@ describe("telegrams.create", () => {
     });
 
     expect(result?.serialNumber).toBe(1001);
+    expect(mocked.allocateOrganizationSerialNumber).toHaveBeenCalledWith(
+      "00000000-0000-0000-0000-000000000001",
+      "outgoing",
+      expect.any(Number)
+    );
     expect(mocked.createTelegram).toHaveBeenCalledWith(
       expect.objectContaining({
         createdByUserId: 42,
@@ -371,6 +376,7 @@ describe("telegrams.create", () => {
         serialNumber: 1001,
         serialCode: expect.stringMatching(/^OUT-\d{4}-\d{2}-\d{2}-\d{5}$/),
         organizationSerialNumber: 1,
+        telegramDate: expect.any(Date),
         organizationSerialCode: expect.stringMatching(
           /^OUT-\d{4}-\d{2}-\d{2}-00001$/
         ),

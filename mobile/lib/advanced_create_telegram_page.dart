@@ -371,7 +371,7 @@ class _AdvancedCreateTelegramSheetState
       'classification': _classification,
       'priority': _priority,
       'category': _category,
-      ...?(serial == null
+      ...?(serial == null || !_serialEdited
           ? null
           : <String, dynamic>{'requestedOrganizationSerialNumber': serial}),
     };

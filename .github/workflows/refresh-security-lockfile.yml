@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 24
 
-      - name: Regenerate lockfile
+      - name: Regenerate pnpm lockfile from security overrides
         run: pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts
 
       - name: Commit regenerated lockfile

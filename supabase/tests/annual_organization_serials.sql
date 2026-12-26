@@ -4,14 +4,17 @@ SELECT plan(12);
 
 CREATE TEMP TABLE annual_serial_test_context (
   organization_id uuid NOT NULL,
+  destination_organization_id uuid NOT NULL,
   user_id integer
 ) ON COMMIT DROP;
 
-WITH organization_row AS (
+WITH organization_rows AS (
   INSERT INTO public.organizations (code, name, type)
-  VALUES ('PGTAP-ANNUAL-SERIAL', 'جهة اختبار الترقيم السنوي', 'department')
-  RETURNING id
-), settings_row AS (
+  VALUES
+    ('PGTAP-ANNUAL-SERIAL', 'جهة اختبار الترقيم السنوي', 'department'),
+    ('PGTAP-ANNUAL-SERIAL-DEST', 'جهة استقبال اختبار الترقيم السنوي', 'department')
+  RETURNING id, code
+), settings_rows AS (
   INSERT INTO public.department_settings (
     "configKey",
     "organizationId",
@@ -21,12 +24,26 @@ WITH organization_row AS (
     "nextIncomingSerial",
     timezone
   )
-  SELECT 'pgtap-annual-serial', id, 47000, 53000, 47000, 53000, 'Asia/Damascus'
-  FROM organization_row
+  SELECT
+    'pgtap-annual-serial-' || code,
+    id,
+    47000,
+    53000,
+    47000,
+    53000,
+    'Asia/Damascus'
+  FROM organization_rows
   RETURNING "organizationId"
 )
-INSERT INTO annual_serial_test_context (organization_id)
-SELECT "organizationId" FROM settings_row;
+INSERT INTO annual_serial_test_context (
+  organization_id,
+  destination_organization_id
+)
+SELECT
+  (SELECT id FROM organization_rows WHERE code = 'PGTAP-ANNUAL-SERIAL'),
+  (SELECT id FROM organization_rows WHERE code = 'PGTAP-ANNUAL-SERIAL-DEST')
+FROM settings_rows
+LIMIT 1;
 
 WITH test_user AS (
   INSERT INTO public.users (
@@ -93,7 +110,7 @@ INSERT INTO public.telegram_routes (
 SELECT
   telegram.id,
   context.organization_id,
-  context.organization_id,
+  context.destination_organization_id,
   context.user_id,
   47010,
   'POL-2025-06-15-47010',
@@ -122,7 +139,7 @@ SELECT results_eq(
 
 SELECT results_eq(
   $$ SELECT public.allocate_organization_serial(
-       (SELECT organization_id FROM annual_serial_test_context), 'incoming', 2025
+       (SELECT destination_organization_id FROM annual_serial_test_context), 'incoming', 2025
      ) $$,
   $$ VALUES (53001::integer) $$,
   'incoming allocator continues within the previous year'
@@ -130,7 +147,7 @@ SELECT results_eq(
 
 SELECT results_eq(
   $$ SELECT public.allocate_organization_serial(
-       (SELECT organization_id FROM annual_serial_test_context), 'incoming', 2026
+       (SELECT destination_organization_id FROM annual_serial_test_context), 'incoming', 2026
      ) $$,
   $$ VALUES (53000::integer) $$,
   'incoming numbering restarts independently in the new year'
@@ -138,7 +155,7 @@ SELECT results_eq(
 
 SELECT results_eq(
   $$ SELECT public.allocate_organization_serial(
-       (SELECT organization_id FROM annual_serial_test_context), 'incoming', 2026
+       (SELECT destination_organization_id FROM annual_serial_test_context), 'incoming', 2026
      ) $$,
   $$ VALUES (53001::integer) $$,
   'incoming allocator reserves the next number independently for each year'

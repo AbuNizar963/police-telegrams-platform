@@ -631,7 +631,8 @@ export function registerStorageRoutes(app: Express): void {
         res.set("Vary", "Cookie");
         res.set("Content-Type", actualContentType);
         res.set("X-Content-Type-Options", "nosniff");
-        res.send(asset.body); // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- authenticated response contains allowlisted PNG/JPEG/WebP bytes only; nosniff is enforced
+        // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- authenticated response contains allowlisted PNG/JPEG/WebP bytes only; nosniff is enforced
+        res.send(asset.body);
       } catch (error) {
         if (error instanceof StorageAccessDeniedError) {
           res.status(403).send("Storage access denied");
@@ -691,7 +692,8 @@ export function registerStorageRoutes(app: Express): void {
         res.set("Vary", "Cookie");
         res.set("Content-Type", contentType);
         res.set("X-Content-Type-Options", "nosniff");
-        res.send(asset.body); // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- authenticated response contains allowlisted PNG/JPEG/WebP bytes only; nosniff is enforced
+        // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- authenticated response contains allowlisted PNG/JPEG/WebP bytes only; nosniff is enforced
+        res.send(asset.body);
         return;
       }
 

@@ -4,6 +4,18 @@ packages:
 patchedDependencies:
   wouter@3.7.1: patches/wouter@3.7.1.patch
 
+# Supply-chain safeguards: wait seven days for newly published packages,
+# block transitive git/tarball dependencies, and prevent trust downgrades.
+minimumReleaseAge: 10080
+# Exact lockfile exceptions for already-reviewed recent security updates.
+minimumReleaseAgeExclude:
+  - "@isaacs/nonrecursive-glob-match@1.1.13"
+  - "axios@1.23.0"
+  - "minimatch@11.0.23"
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 10080
+
 overrides:
   # Security floors for vulnerable direct and transitive dependencies.
   tailwindcss>nanoid: 3.3.7

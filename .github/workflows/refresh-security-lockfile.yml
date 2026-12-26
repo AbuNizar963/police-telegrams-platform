@@ -1,0 +1,48 @@
+name: Refresh mobile branch security lockfile
+
+on:
+  push:
+    branches:
+      - flutter-mobile-app
+    paths:
+      - ".github/workflows/refresh-security-lockfile.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/flutter-mobile-app'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+
+      - name: Regenerate lockfile with the branch's own manifests
+        run: pnpm install --lockfile-only --no-frozen-lockfile
+
+      - name: Commit lockfile and remove temporary workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          git rm .github/workflows/refresh-security-lockfile.yml
+          git diff --cached --check
+          git diff --cached --quiet && {
+            echo "No lockfile changes were generated."
+            exit 1
+          }
+          git commit -m "chore(security): refresh mobile branch dependency lockfile"
+          git push origin HEAD:flutter-mobile-app

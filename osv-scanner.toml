@@ -13,5 +13,5 @@ name = "xlsx"
 version = "0.20.2"
 ecosystem = "npm"
 vulnerability.ignore = true
-effectiveUntil = 2026-12-16
+effectiveUntil = 2027-03-26
 reason = "Official SheetJS CDN xlsx 0.20.2 includes the fixes described by GHSA-4r6h-8v6p-xvw6 (0.19.3+) and GHSA-5pgg-2g8v-p4x9 (0.20.2+); OSV currently mis-matches the CDN-pinned release against npm advisory ranges. Exact-version, time-limited exception; revalidate before expiry."

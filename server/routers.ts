@@ -68,7 +68,6 @@ import {
   transitionTelegram,
   updateDepartmentSettings,
   upsertOrganizationSettingsForOrganization,
-  updateRouteIncomingSerial,
   writeAuditLog,
   createLocalOwnerUser,
   getUserById,
@@ -2903,39 +2902,6 @@ export const appRouter = router({
         const routedTelegram = await getTelegramById(route.telegramId);
         if (routedTelegram) {
           if (route.approvalStatus === "approved") {
-            const destinationSettings = await getOrganizationSettings(
-              route.toOrganizationId
-            );
-            if (destinationSettings) {
-              const routeDate = getOfficialTelegramDate(
-                routedTelegram.telegramDate ?? routedTelegram.createdAt
-              );
-              const routeSerialYear = getOrganizationSerialYear(
-                routeDate,
-                destinationSettings.timezone
-              );
-              const incomingSerialNumber =
-                await allocateOrganizationSerialNumber(
-                  route.toOrganizationId,
-                  "incoming",
-                  routeSerialYear
-                );
-              const dateParts = new Intl.DateTimeFormat("en-CA", {
-                timeZone: destinationSettings.timezone,
-                year: "numeric",
-                month: "2-digit",
-                day: "2-digit",
-              }).formatToParts(routeDate);
-              const dateValues = Object.fromEntries(
-                dateParts.map(part => [part.type, part.value])
-              );
-              await updateRouteIncomingSerial({
-                routeId: route.id,
-                serialNumber: incomingSerialNumber,
-                serialYear: routeSerialYear,
-                serialCode: `${destinationSettings.incomingSerialPrefix}-${dateValues.year}-${dateValues.month}-${dateValues.day}-${String(incomingSerialNumber).padStart(5, "0")}`,
-              });
-            }
             await notifyUser({
               userId: route.forwardedByUserId,
               organizationId: route.fromOrganizationId,

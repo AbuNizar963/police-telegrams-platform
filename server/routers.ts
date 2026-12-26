@@ -148,10 +148,9 @@ import {
 import { parseTelegramWorkbookBase64 } from "./telegramImportWorkbook";
 import { parseImportedDate } from "./importedDate";
 
-function getOrganizationSerialYear(
-  dateValue: Date | string | null | undefined,
-  timezone: string
-): number {
+function getOfficialTelegramDate(
+  dateValue: Date | string | null | undefined
+): Date {
   const date =
     dateValue instanceof Date
       ? dateValue
@@ -161,6 +160,14 @@ function getOrganizationSerialYear(
   if (Number.isNaN(date.getTime())) {
     throw new Error("Official telegram date is invalid");
   }
+  return date;
+}
+
+function getOrganizationSerialYear(
+  dateValue: Date | string | null | undefined,
+  timezone: string
+): number {
+  const date = getOfficialTelegramDate(dateValue);
   const year = Number(
     new Intl.DateTimeFormat("en-US", {
       timeZone: timezone,
@@ -2757,10 +2764,9 @@ export const appRouter = router({
           route.fromOrganizationId
         );
         if (sourceSettings) {
-          const routeDate =
-            routedTelegram?.telegramDate ??
-            routedTelegram?.createdAt ??
-            new Date();
+          const routeDate = getOfficialTelegramDate(
+            routedTelegram?.telegramDate ?? routedTelegram?.createdAt
+          );
           const routeSerialYear = getOrganizationSerialYear(
             routeDate,
             sourceSettings.timezone
@@ -2930,10 +2936,9 @@ export const appRouter = router({
               route.toOrganizationId
             );
             if (destinationSettings) {
-              const routeDate =
-                routedTelegram.telegramDate ??
-                routedTelegram.createdAt ??
-                new Date();
+              const routeDate = getOfficialTelegramDate(
+                routedTelegram.telegramDate ?? routedTelegram.createdAt
+              );
               const routeSerialYear = getOrganizationSerialYear(
                 routeDate,
                 destinationSettings.timezone

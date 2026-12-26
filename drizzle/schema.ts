@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   uniqueIndex,
   integer,
@@ -227,7 +228,7 @@ export const organizationSerialCounters = pgTable(
     organizationId: uuid("organizationId")
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
-    direction: varchar("direction", { length: 8 }).notNull(),
+    direction: text("direction").notNull(),
     serialYear: integer("serialYear").notNull(),
     nextSerial: integer("nextSerial").notNull(),
     updatedAt: timestamp("updatedAt", { withTimezone: true })
@@ -239,6 +240,18 @@ export const organizationSerialCounters = pgTable(
       name: "organization_serial_counters_pkey",
       columns: [table.organizationId, table.direction, table.serialYear],
     }),
+    check(
+      "organization_serial_counters_direction_check",
+      sql`${table.direction} in ('outgoing', 'incoming')`
+    ),
+    check(
+      "organization_serial_counters_serialYear_check",
+      sql`${table.serialYear} between 1 and 9999`
+    ),
+    check(
+      "organization_serial_counters_nextSerial_check",
+      sql`${table.nextSerial} > 0`
+    ),
   ]
 );
 
@@ -265,6 +278,18 @@ export const organizationSerialReservations = pgTable(
         table.serialNumber,
       ],
     }),
+    check(
+      "organization_serial_reservations_direction_check",
+      sql`${table.direction} in ('outgoing', 'incoming')`
+    ),
+    check(
+      "organization_serial_reservations_serialYear_check",
+      sql`${table.serialYear} between 1 and 9999`
+    ),
+    check(
+      "organization_serial_reservations_serialNumber_check",
+      sql`${table.serialNumber} > 0`
+    ),
   ]
 );
 

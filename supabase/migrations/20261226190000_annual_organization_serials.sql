@@ -30,7 +30,7 @@ ALTER TABLE public.telegrams
   ADD COLUMN IF NOT EXISTS "organizationSerialYear" integer;
 
 ALTER TABLE public.telegram_routes
-  ADD COLUMN IF NOT EXISTS "routeSerialOrganizationId" uuid REFERENCES public.organizations(id),
+  ADD COLUMN IF NOT EXISTS "routeSerialOrganizationId" uuid REFERENCES public.organizations(id) ON DELETE RESTRICT,
   ADD COLUMN IF NOT EXISTS "routeSerialYear" integer,
   ADD COLUMN IF NOT EXISTS "incomingSerialYear" integer;
 

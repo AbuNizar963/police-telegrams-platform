@@ -221,7 +221,6 @@ export const departmentSettings = pgTable(
   ]
 );
 
-
 export const organizationSerialCounters = pgTable(
   "organization_serial_counters",
   {

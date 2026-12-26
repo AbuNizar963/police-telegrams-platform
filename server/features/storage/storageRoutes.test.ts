@@ -636,9 +636,7 @@ describe("storage route", () => {
     expect(res.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
     expect(res.set).toHaveBeenCalledWith("Content-Type", "image/png");
     expect(res.set).toHaveBeenCalledWith("Content-Length", "4");
-    expect(res.end).toHaveBeenCalledWith(
-      Buffer.from([0x89, 0x50, 0x4e, 0x47])
-    );
+    expect(res.end).toHaveBeenCalledWith(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   });
 
   it("serves historical WebP logos with the correct content type", async () => {
@@ -742,9 +740,7 @@ describe("storage route", () => {
     expect(storageGetSignedUrl).not.toHaveBeenCalled();
     expect(res.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
     expect(res.set).toHaveBeenCalledWith("Content-Type", "image/png");
-    expect(res.end).toHaveBeenCalledWith(
-      Buffer.from([0x89, 0x50, 0x4e, 0x47])
-    );
+    expect(res.end).toHaveBeenCalledWith(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     expect(res.redirect).not.toHaveBeenCalled();
   });
 

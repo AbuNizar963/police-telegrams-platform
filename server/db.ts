@@ -499,19 +499,20 @@ export async function allocateOrganizationSerialNumber(
   direction: "outgoing" | "incoming",
   serialYear?: number
 ): Promise<number> {
-  const { data, error } = serialYear === undefined
-    ? await getSupabaseAdmin().rpc(
-        "allocate_organization_serial",
-        { p_organization_id: organizationId, p_direction: direction }
-      )
-    : await getSupabaseAdmin().rpc(
-        "allocate_organization_serial",
-        {
-          p_organization_id: organizationId,
-          p_direction: direction,
-          p_serial_year: serialYear,
-        }
-      );
+  const { data, error } =
+    serialYear === undefined
+      ? await getSupabaseAdmin().rpc(
+          "allocate_organization_serial",
+          { p_organization_id: organizationId, p_direction: direction }
+        )
+      : await getSupabaseAdmin().rpc(
+          "allocate_organization_serial",
+          {
+            p_organization_id: organizationId,
+            p_direction: direction,
+            p_serial_year: serialYear,
+          }
+        );
   throwIfError(error, "Organization serial allocation failed");
   const serial = Number(data);
   if (!Number.isInteger(serial) || serial < 1) {
@@ -540,22 +541,23 @@ export async function reserveOrganizationSerialNumber(
   serialNumber: number,
   serialYear?: number
 ): Promise<number> {
-  const { data, error } = serialYear === undefined
-    ? await getSupabaseAdmin().rpc(
-        "reserve_organization_outgoing_serial",
-        {
-          p_organization_id: organizationId,
-          p_serial_number: serialNumber,
-        }
-      )
-    : await getSupabaseAdmin().rpc(
-        "reserve_organization_outgoing_serial",
-        {
-          p_organization_id: organizationId,
-          p_serial_number: serialNumber,
-          p_serial_year: serialYear,
-        }
-      );
+  const { data, error } =
+    serialYear === undefined
+      ? await getSupabaseAdmin().rpc(
+          "reserve_organization_outgoing_serial",
+          {
+            p_organization_id: organizationId,
+            p_serial_number: serialNumber,
+          }
+        )
+      : await getSupabaseAdmin().rpc(
+          "reserve_organization_outgoing_serial",
+          {
+            p_organization_id: organizationId,
+            p_serial_number: serialNumber,
+            p_serial_year: serialYear,
+          }
+        );
   throwIfError(error, "Organization serial reservation failed");
   const serial = Number(data);
   if (!Number.isInteger(serial) || serial < 1) {

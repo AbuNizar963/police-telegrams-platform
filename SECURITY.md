@@ -27,7 +27,7 @@ Do not include real user data, production tokens, credentials, private keys, or 
 ## Security verification
 
 A pending, cancelled, skipped, or inconclusive check is not a pass. Report checks that could not run and residual risks explicitly. This repository's security baseline is an engineering process; it is not an OWASP certification or a guarantee that no vulnerabilities exist.
- 
+
 ## Private vulnerability reporting
 
 Open the repository's **Security** tab and use **Report a vulnerability** to

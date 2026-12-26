@@ -183,7 +183,7 @@ describe("server-side password protected workbook preview", () => {
 
           const westernSerial = String(serial);
           const arabicSerial = westernSerial.replace(
-            /\\d/g,
+            /\d/g,
             (digit) => "٠١٢٣٤٥٦٧٨٩".charAt(Number(digit))
           );
           const rows = [

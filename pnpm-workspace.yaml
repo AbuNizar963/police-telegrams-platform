@@ -1,12 +1,12 @@
 packages:
   - .
-  
+
 patchedDependencies:
   wouter@3.7.1: patches/wouter@3.7.1.patch
 
-# Supply-chain safeguards: reject newly published packages for one day,
+# Supply-chain safeguards: wait seven days for newly published packages,
 # block transitive git/tarball dependencies, and prevent trust downgrades.
-minimumReleaseAge: 1440
+minimumReleaseAge: 10080
 blockExoticSubdeps: true
 trustPolicy: no-downgrade
 trustPolicyIgnoreAfter: 10080

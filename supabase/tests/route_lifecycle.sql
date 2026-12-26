@@ -434,7 +434,7 @@ select ok(
       and route."incomingSerialNumber" is not null
       and telegram.status = 'forwarded'
   ),
-  'approval transfers the telegram and assigns a new route serial'
+  'approval transfers the telegram and records it only in the authority incoming register'
 );
 
 select is(

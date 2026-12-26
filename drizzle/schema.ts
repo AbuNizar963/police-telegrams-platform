@@ -243,6 +243,32 @@ export const organizationSerialCounters = pgTable(
   ]
 );
 
+export const organizationSerialReservations = pgTable(
+  "organization_serial_reservations",
+  {
+    organizationId: uuid("organizationId")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    direction: varchar("direction", { length: 8 }).notNull(),
+    serialYear: integer("serialYear").notNull(),
+    serialNumber: integer("serialNumber").notNull(),
+    createdAt: timestamp("createdAt", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  table => [
+    primaryKey({
+      name: "organization_serial_reservations_pkey",
+      columns: [
+        table.organizationId,
+        table.direction,
+        table.serialYear,
+        table.serialNumber,
+      ],
+    }),
+  ]
+);
+
 export const platformDocumentSettings = pgTable("platform_document_settings", {
   id: smallint("id").primaryKey().default(1),
   showMinistryWatermarkText: boolean("showMinistryWatermarkText")

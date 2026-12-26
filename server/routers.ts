@@ -2789,7 +2789,9 @@ export const appRouter = router({
           );
           if (telegram && route.approvalStatus === "not_required") {
             const incomingSerialCode =
-              route.routeSerialCode ?? telegram.serialCode;
+              route.incomingSerialCode ??
+              route.routeSerialCode ??
+              telegram.serialCode;
             await notifyOrganizationUsers({
               organizationId: route.toOrganizationId,
               type: "route.approved",
@@ -2915,7 +2917,7 @@ export const appRouter = router({
               organizationId: route.toOrganizationId,
               type: "route.approved",
               title: "برقية واردة معتمدة",
-              body: `وردت البرقية ${routedTelegram.serialCode} برقم إحالة ${route.routeSerialCode ?? "جديد"} باسم السلطة المعتمدة.`,
+              body: `وردت البرقية برقم وارد ${route.incomingSerialCode ?? "غير متاح"}، وصادر القيادة ${route.routeSerialCode ?? "غير متاح"}.`,
               telegramId: routedTelegram.id,
               routeId: route.id,
             });
@@ -2924,15 +2926,15 @@ export const appRouter = router({
                 organizationId: route.toOrganizationId,
                 type: "route.approved",
                 title: "برقية واردة معتمدة",
-                body: `وردت البرقية برقم إحالة ${route.routeSerialCode ?? "جديد"}.`,
+                body: `وردت البرقية برقم وارد ${route.incomingSerialCode ?? "غير متاح"}.`,
                 telegramId: routedTelegram.id,
-                serialCode: routedTelegram.serialCode,
+                serialCode: route.incomingSerialCode ?? routedTelegram.serialCode,
                 routeId: route.id,
                 routeSerialCode: route.routeSerialCode,
               });
               await notifyOrganizationTelegramCreated({
                 organizationId: route.toOrganizationId,
-                serialCode: route.routeSerialCode ?? routedTelegram.serialCode,
+                serialCode: route.incomingSerialCode ?? routedTelegram.serialCode,
                 subject: routedTelegram.subject,
                 recipient: routedTelegram.recipient,
                 priority: routedTelegram.priority,

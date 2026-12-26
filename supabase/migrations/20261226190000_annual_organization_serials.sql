@@ -685,7 +685,7 @@ DECLARE
   configured_start bigint;
   next_serial bigint;
 BEGIN
-  IF p_serial_number IS NULL OR p_serial_year IS NULL OR p_serial_number < 1 OR p_serial_year < 1 OR p_serial_year > 9999 THEN
+  IF p_serial_number IS NULL OR p_serial_year IS NULL OR p_serial_number < 1 OR p_serial_number >= 2147483647 OR p_serial_year < 1 OR p_serial_year > 9999 THEN
     RAISE EXCEPTION 'Invalid organization serial number or year'
       USING ERRCODE = '22023';
   END IF;

@@ -351,6 +351,14 @@ BEGIN
     WHERE "organizationId" = OLD."organizationId"
       AND direction = 'outgoing'
       AND "serialYear" = OLD."organizationSerialYear";
+
+    UPDATE public.department_settings
+    SET "nextOutgoingSerial" = least(
+          coalesce("nextOutgoingSerial", OLD."organizationSerialNumber"),
+          OLD."organizationSerialNumber"
+        ),
+        "updatedAt" = now()
+    WHERE "organizationId" = OLD."organizationId";
   END IF;
   RETURN OLD;
 END;
@@ -376,6 +384,14 @@ BEGIN
     WHERE "organizationId" = coalesce(OLD."routeSerialOrganizationId", OLD."fromOrganizationId")
       AND direction = 'outgoing'
       AND "serialYear" = OLD."routeSerialYear";
+
+    UPDATE public.department_settings
+    SET "nextOutgoingSerial" = least(
+          coalesce("nextOutgoingSerial", OLD."routeSerialNumber"),
+          OLD."routeSerialNumber"
+        ),
+        "updatedAt" = now()
+    WHERE "organizationId" = coalesce(OLD."routeSerialOrganizationId", OLD."fromOrganizationId");
   END IF;
 
   IF OLD."incomingSerialNumber" IS NOT NULL AND OLD."incomingSerialYear" IS NOT NULL THEN
@@ -391,6 +407,14 @@ BEGIN
     WHERE "organizationId" = OLD."toOrganizationId"
       AND direction = 'incoming'
       AND "serialYear" = OLD."incomingSerialYear";
+
+    UPDATE public.department_settings
+    SET "nextIncomingSerial" = least(
+          coalesce("nextIncomingSerial", OLD."incomingSerialNumber"),
+          OLD."incomingSerialNumber"
+        ),
+        "updatedAt" = now()
+    WHERE "organizationId" = OLD."toOrganizationId";
   END IF;
   RETURN OLD;
 END;
@@ -530,6 +554,18 @@ BEGIN
   WHERE "organizationId" = p_organization_id
     AND direction = p_direction
     AND "serialYear" = p_serial_year;
+
+  IF p_direction = 'outgoing' THEN
+    UPDATE public.department_settings
+    SET "nextOutgoingSerial" = (candidate + 1)::integer,
+        "updatedAt" = now()
+    WHERE id = settings_row.id;
+  ELSE
+    UPDATE public.department_settings
+    SET "nextIncomingSerial" = (candidate + 1)::integer,
+        "updatedAt" = now()
+    WHERE id = settings_row.id;
+  END IF;
 
   RETURN candidate::integer;
 END;
@@ -749,6 +785,14 @@ BEGIN
   WHERE "organizationId" = p_organization_id
     AND direction = 'outgoing'
     AND "serialYear" = p_serial_year;
+
+  UPDATE public.department_settings
+  SET "nextOutgoingSerial" = greatest(
+        coalesce("nextOutgoingSerial", configured_start),
+        p_serial_number + 1
+      ),
+      "updatedAt" = now()
+  WHERE id = settings_row.id;
 
   RETURN p_serial_number;
 END;

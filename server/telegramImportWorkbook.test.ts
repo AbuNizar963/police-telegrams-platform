@@ -1,6 +1,7 @@
 import XlsxPopulate from "xlsx-populate";
 import { encryptWorkbook } from "@node-projects/excelforge";
 import officeCrypto from "officecrypto-tool";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { parseTelegramWorkbookBase64 } from "./telegramImportWorkbook";
 
@@ -152,6 +153,85 @@ describe("server-side password protected workbook preview", () => {
       /تعذر (?:التحقق من بنية ملف Excel|قراءة محتوى ملف Excel)/
     );
   });
+
+
+  it("fuzzes Arabic header normalization and duplicate serial detection", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 1, max: 999_999 }),
+        fc.array(fc.constantFrom("", " ", "_", "ـ"), {
+          minLength: "الرقم المتسلسل".length,
+          maxLength: "الرقم المتسلسل".length,
+        }),
+        fc.constantFrom("ا", "أ", "إ", "آ"),
+        async (serial, separators, alif) => {
+          const workbook = await XlsxPopulate.fromBlankAsync();
+          const sheet = workbook.sheet(0).name("وارد");
+          const generatedHeaders = [...headers];
+          const serialHeaderCharacters = Array.from("الرقم المتسلسل");
+          serialHeaderCharacters[0] = alif;
+          generatedHeaders[0] = serialHeaderCharacters
+            .map(
+              (character, index) =>
+                `${character}${separators[index] ?? ""}`
+            )
+            .join("");
+
+          generatedHeaders.forEach((header, index) =>
+            sheet.cell(`${String.fromCharCode(65 + index)}1`).value(header)
+          );
+
+          const westernSerial = String(serial);
+          const arabicSerial = westernSerial.replace(
+            /\\d/g,
+            (digit) => "٠١٢٣٤٥٦٧٨٩".charAt(Number(digit))
+          );
+          const rows = [
+            [
+              westernSerial,
+              "09:00",
+              "الإدارة",
+              "2026-10-18",
+              "اختبار توليدي لتطبيع رقم البرقية",
+              "القسم",
+              "موقّع",
+              "",
+            ],
+            [
+              arabicSerial,
+              "09:05",
+              "الإدارة",
+              "2026-10-18",
+              "صف مكرر بعد تطبيع الأرقام",
+              "القسم",
+              "موقّع",
+              "",
+            ],
+          ];
+          rows.forEach((row, rowIndex) =>
+            row.forEach((value, columnIndex) => {
+              sheet
+                .cell(
+                  `${String.fromCharCode(65 + columnIndex)}${rowIndex + 2}`
+                )
+                .value(value);
+            })
+          );
+
+          const workbookBytes = Buffer.from(await workbook.outputAsync());
+          const result = await parseTelegramWorkbookBase64(
+            workbookBytes.toString("base64")
+          );
+
+          expect(result.sheets).toEqual(["وارد"]);
+          expect(result.rows).toHaveLength(1);
+          expect(result.rows[0].originalSerial).toBe(westernSerial);
+          expect(result.duplicateRows).toBe(1);
+        }
+      ),
+      { numRuns: 25 }
+    );
+  }, 30_000);
 
   it("returns a clear error for an incorrect password", async () => {
     const workbook = await XlsxPopulate.fromBlankAsync();

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 
 const mocked = vi.hoisted(() => ({
-  authSessionSecret: globalThis.crypto.randomUUID() + globalThis.crypto.randomUUID(),
+  authSessionSecret:
+    globalThis.crypto.randomUUID() + globalThis.crypto.randomUUID(),
   getSupabaseAdmin: vi.fn(),
   from: vi.fn(),
   rpc: vi.fn(),

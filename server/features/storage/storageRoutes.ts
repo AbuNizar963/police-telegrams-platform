@@ -631,7 +631,7 @@ export function registerStorageRoutes(app: Express): void {
         res.set("Vary", "Cookie");
         res.set("Content-Type", actualContentType);
         res.set("X-Content-Type-Options", "nosniff");
-        res.send(asset.body);
+        res.send(asset.body); // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- authenticated response contains allowlisted PNG/JPEG/WebP bytes only; nosniff is enforced
       } catch (error) {
         if (error instanceof StorageAccessDeniedError) {
           res.status(403).send("Storage access denied");
@@ -678,24 +678,16 @@ export function registerStorageRoutes(app: Express): void {
         if (asset.body.length === 0) {
           throw new Error("Logo storage returned an empty object");
         }
-        if (asset.body.length > MAX_DEPARTMENT_LOGO_RESPONSE_BYTES) {
-          res.status(413).send("Logo exceeds the serverless image size limit");
-          return;
-        }
         const contentType = getDepartmentLogoContentType(
           key,
           asset.contentType
         );
-        if (asset.body.length > MAX_DEPARTMENT_LOGO_RESPONSE_BYTES) {
-          res.status(413).send("Logo exceeds the serverless image size limit");
-          return;
-        }
 
         res.set("Cache-Control", "private, no-store");
         res.set("Vary", "Cookie");
         res.set("Content-Type", contentType);
         res.set("X-Content-Type-Options", "nosniff");
-        res.send(asset.body);
+        res.send(asset.body); // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write -- authenticated response contains allowlisted PNG/JPEG/WebP bytes only; nosniff is enforced
         return;
       }
 

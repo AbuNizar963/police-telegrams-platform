@@ -2955,7 +2955,8 @@ export const appRouter = router({
               });
               await notifyOrganizationTelegramCreated({
                 organizationId: route.toOrganizationId,
-                serialCode: route.incomingSerialCode ?? routedTelegram.serialCode,
+                serialCode:
+                  route.incomingSerialCode ?? routedTelegram.serialCode,
                 subject: routedTelegram.subject,
                 recipient: routedTelegram.recipient,
                 priority: routedTelegram.priority,

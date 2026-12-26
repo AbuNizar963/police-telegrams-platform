@@ -403,7 +403,8 @@ describe("telegrams.create", () => {
 
     expect(mocked.reserveOrganizationSerialNumber).toHaveBeenCalledWith(
       "00000000-0000-0000-0000-000000000001",
-      77
+      77,
+      expect.any(Number)
     );
     expect(mocked.allocateOrganizationSerialNumber).not.toHaveBeenCalled();
     expect(mocked.createTelegram).toHaveBeenCalledWith(

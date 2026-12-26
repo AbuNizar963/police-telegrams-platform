@@ -12,14 +12,17 @@ on:
     - cron: "31 4 * * 1"
   workflow_dispatch:
 
+# Default to read-only. SARIF upload is granted only to the job that needs it.
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   static-analysis:
     name: Semgrep static analysis
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,6 +73,8 @@ jobs:
   workflow-lint:
     name: GitHub Actions workflow lint
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

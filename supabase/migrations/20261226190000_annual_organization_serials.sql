@@ -176,6 +176,17 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid = 'public.telegram_routes'::regclass
+      AND conname = 'telegram_routes_route_serial_owner_consistency'
+  ) THEN
+    ALTER TABLE public.telegram_routes
+      ADD CONSTRAINT telegram_routes_route_serial_owner_consistency
+      CHECK (("routeSerialNumber" IS NULL) = ("routeSerialOrganizationId" IS NULL))
+      NOT VALID;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.telegram_routes'::regclass
       AND conname = 'telegram_routes_outgoing_serial_year_consistency'
   ) THEN
     ALTER TABLE public.telegram_routes
@@ -199,6 +210,8 @@ $$;
 
 ALTER TABLE public.telegrams
   VALIDATE CONSTRAINT telegrams_org_serial_year_consistency;
+ALTER TABLE public.telegram_routes
+  VALIDATE CONSTRAINT telegram_routes_route_serial_owner_consistency;
 ALTER TABLE public.telegram_routes
   VALIDATE CONSTRAINT telegram_routes_outgoing_serial_year_consistency;
 ALTER TABLE public.telegram_routes

@@ -100,41 +100,41 @@ JOIN public.telegrams AS telegram
   ON telegram."serialCode" = 'PGTAP-ANNUAL-2025';
 
 SELECT results_eq(
-  $ SELECT "incomingSerialYear"
+  $$ SELECT "incomingSerialYear"
      FROM public.telegram_routes
-     WHERE "incomingSerialCode" = 'PGTAP-INCOMING-2025-53000' $,
-  $ VALUES (2025::integer) $,
+     WHERE "incomingSerialCode" = 'PGTAP-INCOMING-2025-53000' $$,
+  $$ VALUES (2025::integer) $$,
   'route trigger derives incoming year from the original telegram date'
 );
 
 SELECT results_eq(
-  $ SELECT public.allocate_organization_serial(
+  $$ SELECT public.allocate_organization_serial(
        (SELECT organization_id FROM annual_serial_test_context), 'incoming', 2025
-     ) $,
-  $ VALUES (53001::integer) $,
+     ) $$,
+  $$ VALUES (53001::integer) $$,
   'incoming allocator continues within the previous year'
 );
 
 SELECT results_eq(
-  $ SELECT public.allocate_organization_serial(
+  $$ SELECT public.allocate_organization_serial(
        (SELECT organization_id FROM annual_serial_test_context), 'incoming', 2026
-     ) $,
-  $ VALUES (53000::integer) $,
+     ) $$,
+  $$ VALUES (53000::integer) $$,
   'incoming numbering restarts independently in the new year'
 );
 
 SELECT results_eq(
-  $ SELECT public.allocate_organization_serial(
+  $$ SELECT public.allocate_organization_serial(
        (SELECT organization_id FROM annual_serial_test_context), 'incoming', 2026
-     ) $,
-  $ VALUES (53001::integer) $,
+     ) $$,
+  $$ VALUES (53001::integer) $$,
   'incoming allocator reserves the next number independently for each year'
 );
 
 SELECT results_eq(
-  $ SELECT public.allocate_organization_serial(
+  $$ SELECT public.allocate_organization_serial(
        (SELECT organization_id FROM annual_serial_test_context), 'outgoing', 2025
-     ) $,
+     ) $$,
   $$ VALUES (47001::integer) $$,
   'allocator continues after the prior-year number in that year'
 );

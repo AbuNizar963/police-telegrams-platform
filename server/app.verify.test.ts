@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 
 const mocked = vi.hoisted(() => ({
+  authSessionSecret: globalThis.crypto.randomUUID() + globalThis.crypto.randomUUID(),
   getSupabaseAdmin: vi.fn(),
   from: vi.fn(),
   rpc: vi.fn(),
@@ -12,7 +13,7 @@ vi.mock("./_core/supabase", () => ({
 }));
 vi.mock("./_core/env", () => ({
   ENV: {
-    authSessionSecret: "test-auth-session-secret-0123456789abcdef",
+    authSessionSecret: mocked.authSessionSecret,
     isProduction: false,
     releaseNotificationSecret: "",
   },
@@ -227,7 +228,7 @@ describe("GET /api/verify/:token", () => {
     const clientIp = "203.0.113.22";
     const expectedKeyHash = createHmac(
       "sha256",
-      "test-auth-session-secret-0123456789abcdef"
+      mocked.authSessionSecret
     )
       .update(`verification:ip:${clientIp}`)
       .digest("hex");

@@ -18,8 +18,17 @@ DECLARE
   source_org public.organizations%rowtype;
   target_org public.organizations%rowtype;
   route_row public.telegram_routes%rowtype;
+  source_settings public.department_settings%rowtype;
+  destination_settings public.department_settings%rowtype;
   source_governorate uuid;
   target_governorate uuid;
+  route_official_date timestamptz;
+  route_serial_year integer;
+  incoming_serial_year integer;
+  route_serial integer;
+  incoming_serial integer;
+  route_serial_code varchar(48);
+  incoming_serial_code varchar(48);
   requires_approval boolean := true;
   note_value text := nullif(trim(coalesce(p_note, '')), '');
 BEGIN
@@ -176,6 +185,73 @@ BEGIN
       )::text
     );
   ELSE
+    SELECT * INTO source_settings
+    FROM public.department_settings
+    WHERE "organizationId" = source_org.id;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Outgoing serial settings are missing for the issuing authority';
+    END IF;
+
+    SELECT * INTO destination_settings
+    FROM public.department_settings
+    WHERE "organizationId" = target_org.id;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Incoming serial settings are missing for the receiving organization';
+    END IF;
+
+    route_official_date := coalesce(
+      telegram_row."telegramDate",
+      telegram_row."createdAt",
+      now()
+    );
+    route_serial_year := extract(
+      year FROM route_official_date AT TIME ZONE
+        coalesce(nullif(source_settings.timezone, ''), 'Asia/Damascus')
+    )::integer;
+    incoming_serial_year := extract(
+      year FROM route_official_date AT TIME ZONE
+        coalesce(nullif(destination_settings.timezone, ''), 'Asia/Damascus')
+    )::integer;
+
+    route_serial := public.allocate_organization_serial(
+      source_org.id,
+      'outgoing',
+      route_serial_year
+    );
+    incoming_serial := public.allocate_organization_serial(
+      target_org.id,
+      'incoming',
+      incoming_serial_year
+    );
+
+    route_serial_code :=
+      coalesce(nullif(source_settings."serialPrefix", ''), 'POL') || '-' ||
+      to_char(
+        route_official_date AT TIME ZONE
+          coalesce(nullif(source_settings.timezone, ''), 'Asia/Damascus'),
+        'YYYY-MM-DD'
+      ) || '-' || lpad(route_serial::text, 5, '0');
+    incoming_serial_code :=
+      coalesce(nullif(destination_settings."incomingSerialPrefix", ''), 'IN') || '-' ||
+      to_char(
+        route_official_date AT TIME ZONE
+          coalesce(nullif(destination_settings.timezone, ''), 'Asia/Damascus'),
+        'YYYY-MM-DD'
+      ) || '-' || lpad(incoming_serial::text, 5, '0');
+
+    UPDATE public.telegram_routes
+    SET "routeSerialNumber" = route_serial,
+        "routeSerialOrganizationId" = source_org.id,
+        "routeSerialYear" = route_serial_year,
+        "routeSerialCode" = route_serial_code,
+        "incomingSerialNumber" = incoming_serial,
+        "incomingSerialYear" = incoming_serial_year,
+        "incomingSerialCode" = incoming_serial_code
+    WHERE id = route_row.id
+    RETURNING * INTO route_row;
+
     UPDATE public.telegrams
     SET "currentOrganizationId" = p_to_organization_id,
         status = 'forwarded',

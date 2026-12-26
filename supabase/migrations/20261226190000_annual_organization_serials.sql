@@ -917,7 +917,12 @@ DECLARE
   route_serial_code varchar(48);
   route_serial_year integer;
   route_serial_organization_id uuid;
+  incoming_serial integer;
+  incoming_serial_code varchar(48);
+  incoming_serial_year integer;
   settings_row public.department_settings%ROWTYPE;
+  destination_settings public.department_settings%ROWTYPE;
+  route_official_date timestamptz;
   reason_value text := nullif(trim(coalesce(p_reason, '')), '');
 BEGIN
   SELECT * INTO route_row
@@ -971,6 +976,14 @@ BEGIN
   END IF;
 
   route_serial_organization_id := route_row."routeSerialOrganizationId";
+  incoming_serial := route_row."incomingSerialNumber";
+  incoming_serial_code := route_row."incomingSerialCode";
+  incoming_serial_year := route_row."incomingSerialYear";
+  route_official_date := coalesce(
+    telegram_row."telegramDate",
+    telegram_row."createdAt",
+    now()
+  );
 
   IF p_approved AND route_row."routeSerialNumber" IS NULL THEN
     IF approver_org_id IS NULL THEN
@@ -1005,6 +1018,33 @@ BEGIN
     route_serial_code := route_row."routeSerialCode";
   END IF;
 
+  IF p_approved AND route_row."incomingSerialNumber" IS NULL THEN
+    SELECT * INTO destination_settings
+    FROM public.department_settings
+    WHERE "organizationId" = route_row."toOrganizationId";
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Incoming serial settings are missing for the receiving organization';
+    END IF;
+
+    incoming_serial_year := extract(
+      year FROM route_official_date AT TIME ZONE
+        coalesce(nullif(destination_settings.timezone, ''), 'Asia/Damascus')
+    )::integer;
+    incoming_serial := public.allocate_organization_serial(
+      route_row."toOrganizationId",
+      'incoming',
+      incoming_serial_year
+    );
+    incoming_serial_code :=
+      coalesce(nullif(destination_settings."incomingSerialPrefix", ''), 'IN') || '-' ||
+      to_char(
+        route_official_date AT TIME ZONE
+          coalesce(nullif(destination_settings.timezone, ''), 'Asia/Damascus'),
+        'YYYY-MM-DD'
+      ) || '-' || lpad(incoming_serial::text, 5, '0');
+  END IF;
+
   UPDATE public.telegram_routes
   SET "approvalStatus" = CASE WHEN p_approved THEN 'approved' ELSE 'rejected' END,
       "approvedByUserId" = p_approver_user_id,
@@ -1013,7 +1053,10 @@ BEGIN
       "routeSerialNumber" = route_serial,
       "routeSerialCode" = route_serial_code,
       "routeSerialOrganizationId" = route_serial_organization_id,
-      "routeSerialYear" = coalesce(route_serial_year, route_row."routeSerialYear")
+      "routeSerialYear" = coalesce(route_serial_year, route_row."routeSerialYear"),
+      "incomingSerialNumber" = incoming_serial,
+      "incomingSerialCode" = incoming_serial_code,
+      "incomingSerialYear" = incoming_serial_year
   WHERE id = p_route_id
   RETURNING * INTO route_row;
 

@@ -14,6 +14,18 @@ CREATE TABLE IF NOT EXISTS public.organization_serial_counters (
 REVOKE ALL ON TABLE public.organization_serial_counters FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.organization_serial_counters TO service_role;
 
+CREATE TABLE IF NOT EXISTS public.organization_serial_reservations (
+  "organizationId" uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  direction text NOT NULL CHECK (direction IN ('outgoing', 'incoming')),
+  "serialYear" integer NOT NULL CHECK ("serialYear" BETWEEN 1 AND 9999),
+  "serialNumber" integer NOT NULL CHECK ("serialNumber" > 0),
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY ("organizationId", direction, "serialYear", "serialNumber")
+);
+
+REVOKE ALL ON TABLE public.organization_serial_reservations FROM public, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.organization_serial_reservations TO service_role;
+
 ALTER TABLE public.telegrams
   ADD COLUMN IF NOT EXISTS "organizationSerialYear" integer;
 
@@ -277,6 +289,12 @@ SET search_path = pg_catalog, public
 AS $$
 BEGIN
   IF OLD."organizationSerialNumber" IS NOT NULL AND OLD."organizationSerialYear" IS NOT NULL THEN
+    DELETE FROM public.organization_serial_reservations
+    WHERE "organizationId" = OLD."organizationId"
+      AND direction = 'outgoing'
+      AND "serialYear" = OLD."organizationSerialYear"
+      AND "serialNumber" = OLD."organizationSerialNumber";
+
     UPDATE public.organization_serial_counters
     SET "nextSerial" = least("nextSerial", OLD."organizationSerialNumber"),
         "updatedAt" = now()
@@ -296,6 +314,12 @@ SET search_path = pg_catalog, public
 AS $$
 BEGIN
   IF OLD."routeSerialNumber" IS NOT NULL AND OLD."routeSerialYear" IS NOT NULL THEN
+    DELETE FROM public.organization_serial_reservations
+    WHERE "organizationId" = OLD."fromOrganizationId"
+      AND direction = 'outgoing'
+      AND "serialYear" = OLD."routeSerialYear"
+      AND "serialNumber" = OLD."routeSerialNumber";
+
     UPDATE public.organization_serial_counters
     SET "nextSerial" = least("nextSerial", OLD."routeSerialNumber"),
         "updatedAt" = now()
@@ -305,6 +329,12 @@ BEGIN
   END IF;
 
   IF OLD."incomingSerialNumber" IS NOT NULL AND OLD."incomingSerialYear" IS NOT NULL THEN
+    DELETE FROM public.organization_serial_reservations
+    WHERE "organizationId" = OLD."toOrganizationId"
+      AND direction = 'incoming'
+      AND "serialYear" = OLD."incomingSerialYear"
+      AND "serialNumber" = OLD."incomingSerialNumber";
+
     UPDATE public.organization_serial_counters
     SET "nextSerial" = least("nextSerial", OLD."incomingSerialNumber"),
         "updatedAt" = now()
@@ -390,6 +420,13 @@ BEGIN
         AND "routeSerialYear" = p_serial_year
         AND "routeSerialNumber" IS NOT NULL
         AND "routeSerialNumber" >= candidate
+      UNION
+      SELECT "serialNumber"::bigint AS serial
+      FROM public.organization_serial_reservations
+      WHERE "organizationId" = p_organization_id
+        AND direction = 'outgoing'
+        AND "serialYear" = p_serial_year
+        AND "serialNumber" >= candidate
     ),
     gaps AS (
       SELECT serial, lead(serial) OVER (ORDER BY serial) AS next_serial
@@ -412,6 +449,13 @@ BEGIN
         AND "incomingSerialYear" = p_serial_year
         AND "incomingSerialNumber" IS NOT NULL
         AND "incomingSerialNumber" >= candidate
+      UNION
+      SELECT "serialNumber"::bigint AS serial
+      FROM public.organization_serial_reservations
+      WHERE "organizationId" = p_organization_id
+        AND direction = 'incoming'
+        AND "serialYear" = p_serial_year
+        AND "serialNumber" >= candidate
     ),
     gaps AS (
       SELECT serial, lead(serial) OVER (ORDER BY serial) AS next_serial
@@ -432,6 +476,10 @@ BEGIN
     RAISE EXCEPTION 'Organization serial number limit reached'
       USING ERRCODE = '22003';
   END IF;
+
+  INSERT INTO public.organization_serial_reservations (
+    "organizationId", direction, "serialYear", "serialNumber"
+  ) VALUES (p_organization_id, p_direction, p_serial_year, candidate::integer);
 
   UPDATE public.organization_serial_counters
   SET "nextSerial" = (candidate + 1)::integer,
@@ -522,6 +570,13 @@ BEGIN
       AND "routeSerialYear" = p_serial_year
       AND "routeSerialNumber" IS NOT NULL
       AND "routeSerialNumber" >= candidate
+    UNION
+    SELECT "serialNumber"::bigint AS serial
+    FROM public.organization_serial_reservations
+    WHERE "organizationId" = p_organization_id
+      AND direction = 'outgoing'
+      AND "serialYear" = p_serial_year
+      AND "serialNumber" >= candidate
   ),
   gaps AS (
     SELECT serial, lead(serial) OVER (ORDER BY serial) AS next_serial
@@ -630,10 +685,20 @@ BEGIN
     WHERE "fromOrganizationId" = p_organization_id
       AND "routeSerialYear" = p_serial_year
       AND "routeSerialNumber" = p_serial_number
-  ) OR p_serial_number < next_serial THEN
+  ) OR EXISTS (
+    SELECT 1 FROM public.organization_serial_reservations
+    WHERE "organizationId" = p_organization_id
+      AND direction = 'outgoing'
+      AND "serialYear" = p_serial_year
+      AND "serialNumber" = p_serial_number
+  ) THEN
     RAISE EXCEPTION 'رقم البرقية مستخدم بالفعل لهذه الجهة'
       USING ERRCODE = '23505';
   END IF;
+
+  INSERT INTO public.organization_serial_reservations (
+    "organizationId", direction, "serialYear", "serialNumber"
+  ) VALUES (p_organization_id, 'outgoing', p_serial_year, p_serial_number);
 
   UPDATE public.organization_serial_counters
   SET "nextSerial" = greatest(next_serial, p_serial_number + 1)::integer,
@@ -677,6 +742,8 @@ $$;
 
 REVOKE ALL ON TABLE public.organization_serial_counters FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.organization_serial_counters TO service_role;
+REVOKE ALL ON TABLE public.organization_serial_reservations FROM public, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.organization_serial_reservations TO service_role;
 
 REVOKE ALL ON FUNCTION public.allocate_organization_serial(uuid, text, integer)
   FROM public, anon, authenticated;

@@ -554,6 +554,10 @@ export const telegramRoutes = pgTable(
       table.createdAt
     ),
     index("telegram_routes_forwarder_idx").on(table.forwardedByUserId),
+    check(
+      "telegram_routes_route_serial_owner_consistency",
+      sql`${table.routeSerialNumber} is null = ${table.routeSerialOrganizationId} is null`
+    ),
   ]
 );
 

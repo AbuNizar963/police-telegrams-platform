@@ -1,6 +1,6 @@
 begin;
 
-select plan(19);
+select plan(27);
 
 select has_function(
   'public',
@@ -60,7 +60,8 @@ select
 from (
   values
     ('TEST-ROUTE-UNIT-A', 'Test Unit A', 'department', 'TEST-ROUTE-GOV-A'),
-    ('TEST-ROUTE-UNIT-B', 'Test Unit B', 'department', 'TEST-ROUTE-GOV-B')
+    ('TEST-ROUTE-UNIT-B', 'Test Unit B', 'department', 'TEST-ROUTE-GOV-B'),
+    ('TEST-ROUTE-UNIT-C', 'Test Unit C', 'department', 'TEST-ROUTE-GOV-A')
 ) as route_org(code, name, type, parent_code)
 join public.organizations as parent on parent.code = route_org.parent_code;
 
@@ -89,6 +90,23 @@ select 'route-test:' || organization.code,
        organization.name
 from public.organizations as organization
 where organization.code = 'TEST-ROUTE-UNIT-A';
+
+-- Every organization that can receive a route needs its own incoming register.
+INSERT INTO public.department_settings (
+  "configKey",
+  "organizationId",
+  "departmentName"
+)
+SELECT
+  'route-test:' || organization.code,
+  organization.id,
+  organization.name
+FROM public.organizations AS organization
+WHERE organization.code IN (
+  'TEST-ROUTE-UNIT-B',
+  'TEST-ROUTE-UNIT-C',
+  'TEST-ROUTE-STATION-A'
+);
 
 insert into public.users (
   "authUserId",
@@ -136,6 +154,9 @@ join public.organizations as organization on organization.code = membership.orga
 insert into public.telegrams (
   "serialNumber",
   "serialCode",
+  "telegramDate",
+  "organizationSerialNumber",
+  "organizationSerialCode",
   "createdByUserId",
   "creatorName",
   subject,
@@ -151,6 +172,9 @@ insert into public.telegrams (
 select
   9100001,
   'TEST-ROUTE-DIRECT-9100001',
+  '2026-06-15T12:00:00Z'::timestamptz,
+  15,
+  'UNIT-A-2026-06-15-00015',
   actor.id,
   actor.name,
   'Direct hierarchy route',
@@ -198,6 +222,195 @@ select results_eq(
   'direct route remains at the source while approval is pending'
 );
 
+select is(
+  (
+    select route."routeSerialNumber"
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    where telegram."serialCode" = 'TEST-ROUTE-DIRECT-9100001'
+  ),
+  null::integer,
+  'a route has no outgoing serial before the higher authority approves it'
+);
+
+insert into public.telegrams (
+  "serialNumber",
+  "serialCode",
+  "telegramDate",
+  "organizationSerialNumber",
+  "organizationSerialCode",
+  "createdByUserId",
+  "creatorName",
+  subject,
+  recipient,
+  body,
+  classification,
+  priority,
+  category,
+  status,
+  "organizationId",
+  "currentOrganizationId"
+)
+select
+  9100004,
+  'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004',
+  '2026-06-16T12:00:00Z'::timestamptz,
+  16,
+  'UNIT-A-2026-06-16-00016',
+  actor.id,
+  actor.name,
+  'Authority to subordinate route',
+  'Test Unit A',
+  'The authority issues the original telegram to its subordinate for execution',
+  'normal',
+  'normal',
+  'administrative',
+  'approved',
+  unit_a.id,
+  governorate_a.id
+from public.users as actor
+join public.organizations as governorate_a on governorate_a.code = 'TEST-ROUTE-GOV-A'
+join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
+where actor.name = 'Test Governorate A Approver';
+
+select lives_ok(
+  $$
+    select public.route_telegram(
+      telegram.id,
+      governorate_a.id,
+      unit_a.id,
+      actor.id,
+      'authority directs subordinate to execute'
+    )
+    from public.telegrams as telegram
+    join public.organizations as governorate_a on governorate_a.code = 'TEST-ROUTE-GOV-A'
+    join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
+    join public.users as actor on actor.name = 'Test Governorate A Approver'
+    where telegram."serialCode" = 'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004'
+  $$,
+  'the higher authority can route directly to its subordinate'
+);
+
+select is(
+  (
+    select route."approvalStatus" || ':' || telegram."currentOrganizationId"::text
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    where telegram."serialCode" = 'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004'
+  ),
+  (
+    select 'not_required:' || organization.id::text
+    from public.organizations as organization
+    where organization.code = 'TEST-ROUTE-UNIT-A'
+  ),
+  'authority-to-subordinate routing transfers the telegram without an approval loop'
+);
+
+select ok(
+  exists (
+    select 1
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    join public.organizations as authority
+      on authority.id = route."routeSerialOrganizationId"
+    where telegram."serialCode" = 'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004'
+      and authority.code = 'TEST-ROUTE-GOV-A'
+      and route."routeSerialNumber" is not null
+      and route."incomingSerialNumber" is not null
+      and telegram."organizationSerialNumber" = 16
+  ),
+  'direct authority handoff atomically allocates authority outgoing and destination incoming serials without changing the original'
+);
+
+insert into public.telegrams (
+  "serialNumber",
+  "serialCode",
+  "telegramDate",
+  "organizationSerialNumber",
+  "organizationSerialCode",
+  "createdByUserId",
+  "creatorName",
+  subject,
+  recipient,
+  body,
+  classification,
+  priority,
+  category,
+  status,
+  "organizationId",
+  "currentOrganizationId"
+)
+select
+  9100005,
+  'TEST-ROUTE-SIBLING-9100005',
+  '2026-06-17T12:00:00Z'::timestamptz,
+  17,
+  'UNIT-A-2026-06-17-00017',
+  actor.id,
+  actor.name,
+  'Sibling route through authority',
+  'Test Unit C',
+  'The higher authority issues the telegram to a sibling organization',
+  'normal',
+  'normal',
+  'administrative',
+  'approved',
+  unit_a.id,
+  unit_a.id
+from public.users as actor
+join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
+where actor.name = 'Test Route Actor';
+
+select lives_ok(
+  $$
+    select public.route_telegram(
+      telegram.id,
+      unit_a.id,
+      unit_c.id,
+      actor.id,
+      'request sibling handoff through the authority'
+    )
+    from public.telegrams as telegram
+    join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
+    join public.organizations as unit_c on unit_c.code = 'TEST-ROUTE-UNIT-C'
+    join public.users as actor on actor.name = 'Test Route Actor'
+    where telegram."serialCode" = 'TEST-ROUTE-SIBLING-9100005'
+  $$,
+  'a subordinate may request a sibling handoff for higher-authority approval'
+);
+
+select lives_ok(
+  $$
+    select public.approve_telegram_route(
+      route.id,
+      approver.id,
+      true,
+      'the authority issues the telegram to the sibling organization'
+    )
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    join public.users as approver on approver.name = 'Test Governorate A Approver'
+    where telegram."serialCode" = 'TEST-ROUTE-SIBLING-9100005'
+  $$,
+  'the higher authority approves and issues the sibling handoff'
+);
+
+select ok(
+  exists (
+    select 1
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    join public.organizations as authority
+      on authority.id = route."routeSerialOrganizationId"
+    where telegram."serialCode" = 'TEST-ROUTE-SIBLING-9100005'
+      and authority.code = 'TEST-ROUTE-GOV-A'
+      and route."routeSerialNumber" is not null
+      and route."incomingSerialNumber" is not null
+      and telegram."organizationSerialNumber" = 17
+  ),
+  'authority-approved sibling handoff uses authority outgoing and recipient incoming serials while preserving the original'
+);
+
 select ok(
   exists (
     select 1
@@ -232,10 +445,30 @@ select ok(
     join public.telegrams as telegram on telegram.id = route."telegramId"
     where telegram."serialCode" = 'TEST-ROUTE-DIRECT-9100001'
       and route."approvalStatus" = 'approved'
-      and route."routeSerialCode" is not null
+      and route."routeSerialCode" is null
+      and route."routeSerialNumber" is null
+      and route."routeSerialOrganizationId" is null
+      and route."incomingSerialCode" is not null
+      and route."incomingSerialNumber" is not null
       and telegram.status = 'forwarded'
   ),
-  'approval transfers the telegram and assigns a new route serial'
+  'approval transfers the telegram and records it only in the authority incoming register'
+);
+
+select is(
+  (
+    select (
+      route."routeSerialNumber" is null
+      and route."routeSerialOrganizationId" is null
+      and route."incomingSerialNumber" is not null
+      and telegram."organizationSerialNumber" = 15
+    )
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    where telegram."serialCode" = 'TEST-ROUTE-DIRECT-9100001'
+  ),
+  true,
+  'the authority records the original telegram in its incoming register without issuing a new outgoing number'
 );
 
 insert into public.telegrams (

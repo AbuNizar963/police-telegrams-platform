@@ -68,8 +68,6 @@ import {
   transitionTelegram,
   updateDepartmentSettings,
   upsertOrganizationSettingsForOrganization,
-  updateRouteIncomingSerial,
-  updateRouteOutgoingSerial,
   writeAuditLog,
   createLocalOwnerUser,
   getUserById,
@@ -148,6 +146,38 @@ import {
 } from "./telegramWorkbook";
 import { parseTelegramWorkbookBase64 } from "./telegramImportWorkbook";
 import { parseImportedDate } from "./importedDate";
+
+function getOfficialTelegramDate(
+  dateValue: Date | string | null | undefined
+): Date {
+  const date =
+    dateValue instanceof Date
+      ? dateValue
+      : dateValue
+        ? new Date(dateValue)
+        : new Date();
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Official telegram date is invalid");
+  }
+  return date;
+}
+
+function getOrganizationSerialYear(
+  dateValue: Date | string | null | undefined,
+  timezone: string
+): number {
+  const date = getOfficialTelegramDate(dateValue);
+  const year = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+    }).format(date)
+  );
+  if (!Number.isInteger(year) || year < 1 || year > 9999) {
+    throw new Error("Could not determine the official telegram year");
+  }
+  return year;
+}
 
 const classificationSchema = z.enum(["secret", "normal"]);
 const prioritySchema = z.enum(["slow", "normal", "urgent"]);
@@ -2738,35 +2768,6 @@ export const appRouter = router({
           note: input.note ?? null,
         });
 
-        const routedTelegram = await getTelegramById(input.id);
-        const sourceSettings = await getOrganizationSettings(
-          route.fromOrganizationId
-        );
-        if (sourceSettings) {
-          const outgoingSerialNumber =
-            route.fromOrganizationId === routedTelegram?.organizationId &&
-            routedTelegram.organizationSerialNumber
-              ? routedTelegram.organizationSerialNumber
-              : await allocateOrganizationSerialNumber(
-                  route.fromOrganizationId,
-                  "outgoing"
-                );
-          const dateParts = new Intl.DateTimeFormat("en-CA", {
-            timeZone: sourceSettings.timezone,
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          }).formatToParts(new Date());
-          const dateValues = Object.fromEntries(
-            dateParts.map(part => [part.type, part.value])
-          );
-          await updateRouteOutgoingSerial({
-            routeId: route.id,
-            serialNumber: outgoingSerialNumber,
-            serialCode: `${sourceSettings.serialPrefix}-${dateValues.year}-${dateValues.month}-${dateValues.day}-${String(outgoingSerialNumber).padStart(5, "0")}`,
-          });
-        }
-
         await writeAuditLog({
           ...getRequestAuditContext(ctx.req),
           actorUserId: ctx.user.id,
@@ -2788,12 +2789,17 @@ export const appRouter = router({
           );
           if (telegram && route.approvalStatus === "not_required") {
             const incomingSerialCode =
-              route.routeSerialCode ?? telegram.serialCode;
+              route.incomingSerialCode ??
+              route.routeSerialCode ??
+              telegram.serialCode;
             await notifyOrganizationUsers({
               organizationId: route.toOrganizationId,
               type: "route.approved",
               title: "برقية واردة",
-              body: `وردت برقية جديدة برقم ${incomingSerialCode}.`,
+              body: [
+                `وردت برقية جديدة برقم وارد ${incomingSerialCode}،`,
+                `وصادر الجهة المُصدِرة ${route.routeSerialCode ?? "غير متاح"}.`,
+              ].join(" "),
               telegramId: telegram.id,
               routeId: route.id,
             });
@@ -2901,36 +2907,25 @@ export const appRouter = router({
         const routedTelegram = await getTelegramById(route.telegramId);
         if (routedTelegram) {
           if (route.approvalStatus === "approved") {
-            const destinationSettings = await getOrganizationSettings(
-              route.toOrganizationId
-            );
-            if (destinationSettings) {
-              const incomingSerialNumber =
-                await allocateOrganizationSerialNumber(
-                  route.toOrganizationId,
-                  "incoming"
-                );
-              const dateParts = new Intl.DateTimeFormat("en-CA", {
-                timeZone: destinationSettings.timezone,
-                year: "numeric",
-                month: "2-digit",
-                day: "2-digit",
-              }).formatToParts(new Date());
-              const dateValues = Object.fromEntries(
-                dateParts.map(part => [part.type, part.value])
-              );
-              await updateRouteIncomingSerial({
-                routeId: route.id,
-                serialNumber: incomingSerialNumber,
-                serialCode: `${destinationSettings.incomingSerialPrefix}-${dateValues.year}-${dateValues.month}-${dateValues.day}-${String(incomingSerialNumber).padStart(5, "0")}`,
-              });
-            }
+            const routeNumberSummary = route.routeSerialCode
+              ? [
+                  `صادر السلطة المعتمدة: ${route.routeSerialCode}`,
+                  `وارد الجهة المستلمة: ${
+                    route.incomingSerialCode ?? "غير متاح"
+                  }`,
+                ].join("، ")
+              : `الوارد لدى السلطة الأعلى: ${
+                  route.incomingSerialCode ?? "غير متاح"
+                }`;
             await notifyUser({
               userId: route.forwardedByUserId,
               organizationId: route.fromOrganizationId,
               type: "route.approved",
               title: "تم اعتماد إحالة البرقية",
-              body: `اعتمدت السلطة الأعلى إحالة ${routedTelegram.serialCode}. رقم الإحالة الجديد: ${route.routeSerialCode ?? "غير متاح"}.`,
+              body: [
+                `اعتمدت السلطة الأعلى البرقية ${routedTelegram.serialCode}.`,
+                `${routeNumberSummary}.`,
+              ].join(" "),
               telegramId: routedTelegram.id,
               routeId: route.id,
             });
@@ -2938,7 +2933,7 @@ export const appRouter = router({
               organizationId: route.toOrganizationId,
               type: "route.approved",
               title: "برقية واردة معتمدة",
-              body: `وردت البرقية ${routedTelegram.serialCode} برقم إحالة ${route.routeSerialCode ?? "جديد"} باسم السلطة المعتمدة.`,
+              body: `وردت البرقية. ${routeNumberSummary}.`,
               telegramId: routedTelegram.id,
               routeId: route.id,
             });
@@ -2947,15 +2942,21 @@ export const appRouter = router({
                 organizationId: route.toOrganizationId,
                 type: "route.approved",
                 title: "برقية واردة معتمدة",
-                body: `وردت البرقية برقم إحالة ${route.routeSerialCode ?? "جديد"}.`,
+                body: [
+                  `وردت البرقية برقم وارد ${
+                    route.incomingSerialCode ?? "غير متاح"
+                  }.`,
+                ].join(" "),
                 telegramId: routedTelegram.id,
-                serialCode: routedTelegram.serialCode,
+                serialCode:
+                  route.incomingSerialCode ?? routedTelegram.serialCode,
                 routeId: route.id,
                 routeSerialCode: route.routeSerialCode,
               });
               await notifyOrganizationTelegramCreated({
                 organizationId: route.toOrganizationId,
-                serialCode: route.routeSerialCode ?? routedTelegram.serialCode,
+                serialCode:
+                  route.incomingSerialCode ?? routedTelegram.serialCode,
                 subject: routedTelegram.subject,
                 recipient: routedTelegram.recipient,
                 priority: routedTelegram.priority,
@@ -3233,17 +3234,24 @@ export const appRouter = router({
         const organizationId = await getActiveUserOrganizationId(ctx.user);
         const numbering = await getOrCreateSettings(ctx.user.id);
         const numberSystem = normalizeNumberSystem(numbering.numberSystem);
+        const issuedAt = new Date();
+        const organizationSerialYear = getOrganizationSerialYear(
+          issuedAt,
+          numbering.timezone
+        );
         let organizationSerialNumber: number;
         if (input.requestedOrganizationSerialNumber === undefined) {
           organizationSerialNumber = await allocateOrganizationSerialNumber(
             organizationId,
-            "outgoing"
+            "outgoing",
+            organizationSerialYear
           );
         } else {
           try {
             organizationSerialNumber = await reserveOrganizationSerialNumber(
               organizationId,
-              input.requestedOrganizationSerialNumber
+              input.requestedOrganizationSerialNumber,
+              organizationSerialYear
             );
           } catch (error) {
             if (
@@ -3266,7 +3274,7 @@ export const appRouter = router({
           year: "numeric",
           month: "2-digit",
           day: "2-digit",
-        }).formatToParts(new Date());
+        }).formatToParts(issuedAt);
         const dateValues = Object.fromEntries(
           dateParts.map(part => [part.type, part.value])
         );
@@ -3325,6 +3333,7 @@ export const appRouter = router({
         try {
           telegram = await createTelegram({
             ...telegramInput,
+            telegramDate: issuedAt,
             serialNumber,
             serialCode,
             organizationSerialNumber,
@@ -3422,7 +3431,8 @@ export const appRouter = router({
               const targetOrganizationSerialNumber =
                 await allocateOrganizationSerialNumber(
                   organizationId,
-                  "outgoing"
+                  "outgoing",
+                  organizationSerialYear
                 );
               const targetSerialNumber = await allocateSerialNumber();
               const targetSerialCode = `${numbering.serialPrefix}-${dateCode}-${String(targetSerialNumber).padStart(5, "0")}`;

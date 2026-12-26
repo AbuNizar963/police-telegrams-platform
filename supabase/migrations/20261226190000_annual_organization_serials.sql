@@ -136,6 +136,28 @@ BEGIN
   IF EXISTS (
     SELECT 1
     FROM public.telegram_routes
+    WHERE "routeSerialNumber" IS NOT NULL
+      AND "routeSerialOrganizationId" IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Could not determine the issuing organization for an existing route serial';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.telegrams AS telegram
+    JOIN public.telegram_routes AS route
+      ON route."routeSerialOrganizationId" = telegram."organizationId"
+     AND route."routeSerialYear" = telegram."organizationSerialYear"
+     AND route."routeSerialNumber" = telegram."organizationSerialNumber"
+    WHERE telegram."organizationSerialNumber" IS NOT NULL
+      AND route."routeSerialNumber" IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Historical duplicate outgoing serials exist across telegrams and routes; resolve them before enabling annual uniqueness';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.telegram_routes
     WHERE "incomingSerialNumber" IS NOT NULL
     GROUP BY "toOrganizationId", "incomingSerialYear", "incomingSerialNumber"
     HAVING count(*) > 1

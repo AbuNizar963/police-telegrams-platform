@@ -1,6 +1,6 @@
 begin;
 
-select plan(19);
+select plan(20);
 
 select has_function(
   'public',
@@ -136,6 +136,9 @@ join public.organizations as organization on organization.code = membership.orga
 insert into public.telegrams (
   "serialNumber",
   "serialCode",
+  "telegramDate",
+  "organizationSerialNumber",
+  "organizationSerialCode",
   "createdByUserId",
   "creatorName",
   subject,
@@ -151,6 +154,9 @@ insert into public.telegrams (
 select
   9100001,
   'TEST-ROUTE-DIRECT-9100001',
+  '2026-06-15T12:00:00Z'::timestamptz,
+  15,
+  'UNIT-A-2026-06-15-00015',
   actor.id,
   actor.name,
   'Direct hierarchy route',
@@ -236,6 +242,22 @@ select ok(
       and telegram.status = 'forwarded'
   ),
   'approval transfers the telegram and assigns a new route serial'
+);
+
+select is(
+  (
+    select route."routeSerialOrganizationId"::text || ':' ||
+           telegram."organizationSerialNumber"::text
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    where telegram."serialCode" = 'TEST-ROUTE-DIRECT-9100001'
+  ),
+  (
+    select organization.id::text || ':15'
+    from public.organizations as organization
+    where organization.code = 'TEST-ROUTE-GOV-A'
+  ),
+  'the authority owns the new outgoing serial while the original telegram number remains unchanged'
 );
 
 insert into public.telegrams (

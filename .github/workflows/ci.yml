@@ -40,9 +40,6 @@ jobs:
 
       - name: Check formatting
         run: pnpm lint
-      - name: Diagnose router formatting
-        if: failure()
-        run: pnpm exec prettier server/routers.ts | diff -u server/routers.ts - || true
 
       - name: Verify responsive application shell
         run: pnpm check:responsive-shell

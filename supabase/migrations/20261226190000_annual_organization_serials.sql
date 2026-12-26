@@ -13,11 +13,16 @@ ALTER TABLE public.telegram_routes
 UPDATE public.telegrams AS telegram
 SET "organizationSerialYear" = extract(
   year FROM coalesce(telegram."telegramDate", telegram."createdAt")
-    AT TIME ZONE coalesce(nullif(settings.timezone, ''), 'Asia/Damascus')
+    AT TIME ZONE coalesce(
+      (
+        SELECT nullif(settings.timezone, '')
+        FROM public.department_settings AS settings
+        WHERE settings."organizationId" = telegram."organizationId"
+      ),
+      'Asia/Damascus'
+    )
 )::integer
-FROM public.department_settings AS settings
-WHERE settings."organizationId" = telegram."organizationId"
-  AND telegram."organizationSerialNumber" IS NOT NULL
+WHERE telegram."organizationSerialNumber" IS NOT NULL
   AND telegram."organizationSerialYear" IS NULL;
 
 UPDATE public.telegram_routes AS route
@@ -25,22 +30,26 @@ SET
   "routeSerialYear" = CASE
     WHEN route."routeSerialNumber" IS NOT NULL THEN extract(
       year FROM coalesce(telegram."telegramDate", telegram."createdAt", route."createdAt")
-        AT TIME ZONE coalesce(nullif(source_settings.timezone, ''), 'Asia/Damascus')
+        AT TIME ZONE coalesce(
+          (SELECT nullif(settings.timezone, '') FROM public.department_settings AS settings
+           WHERE settings."organizationId" = route."fromOrganizationId"),
+          'Asia/Damascus'
+        )
     )::integer
     ELSE NULL
   END,
   "incomingSerialYear" = CASE
     WHEN route."incomingSerialNumber" IS NOT NULL THEN extract(
       year FROM coalesce(telegram."telegramDate", telegram."createdAt", route."createdAt")
-        AT TIME ZONE coalesce(nullif(destination_settings.timezone, ''), 'Asia/Damascus')
+        AT TIME ZONE coalesce(
+          (SELECT nullif(settings.timezone, '') FROM public.department_settings AS settings
+           WHERE settings."organizationId" = route."toOrganizationId"),
+          'Asia/Damascus'
+        )
     )::integer
     ELSE NULL
   END
 FROM public.telegrams AS telegram
-LEFT JOIN public.department_settings AS source_settings
-  ON source_settings."organizationId" = route."fromOrganizationId"
-LEFT JOIN public.department_settings AS destination_settings
-  ON destination_settings."organizationId" = route."toOrganizationId"
 WHERE telegram.id = route."telegramId"
   AND (
     (route."routeSerialNumber" IS NOT NULL AND route."routeSerialYear" IS NULL)
@@ -52,6 +61,21 @@ WHERE telegram.id = route."telegramId"
 -- contains duplicate official numbers in the same organization/year/direction.
 DO $$
 BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.telegrams
+    WHERE "organizationSerialNumber" IS NOT NULL AND "organizationSerialYear" IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Could not determine the official year for an existing telegram serial';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.telegram_routes
+    WHERE ("routeSerialNumber" IS NOT NULL AND "routeSerialYear" IS NULL)
+       OR ("incomingSerialNumber" IS NOT NULL AND "incomingSerialYear" IS NULL)
+  ) THEN
+    RAISE EXCEPTION 'Could not determine the official year for an existing route serial';
+  END IF;
+
   IF EXISTS (
     SELECT 1
     FROM public.telegrams
@@ -208,7 +232,7 @@ BEGIN
     RAISE EXCEPTION 'Invalid serial direction' USING ERRCODE = '22023';
   END IF;
 
-  IF p_serial_year < 1 OR p_serial_year > 9999 THEN
+  IF p_serial_year IS NULL OR p_serial_year < 1 OR p_serial_year > 9999 THEN
     RAISE EXCEPTION 'Invalid serial year' USING ERRCODE = '22023';
   END IF;
 
@@ -456,7 +480,7 @@ DECLARE
   settings_row public.department_settings%ROWTYPE;
   configured_start bigint;
 BEGIN
-  IF p_serial_number < 1 OR p_serial_year < 1 OR p_serial_year > 9999 THEN
+  IF p_serial_number IS NULL OR p_serial_year IS NULL OR p_serial_number < 1 OR p_serial_year < 1 OR p_serial_year > 9999 THEN
     RAISE EXCEPTION 'Invalid organization serial number or year'
       USING ERRCODE = '22023';
   END IF;

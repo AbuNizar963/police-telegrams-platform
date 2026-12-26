@@ -2796,7 +2796,7 @@ export const appRouter = router({
               organizationId: route.toOrganizationId,
               type: "route.approved",
               title: "برقية واردة",
-              body: `وردت برقية جديدة برقم ${incomingSerialCode}.`,
+              body: `وردت برقية جديدة برقم وارد ${incomingSerialCode}، وصادر الجهة المُصدِرة ${route.routeSerialCode ?? "غير متاح"}.`,
               telegramId: telegram.id,
               routeId: route.id,
             });
@@ -2904,12 +2904,15 @@ export const appRouter = router({
         const routedTelegram = await getTelegramById(route.telegramId);
         if (routedTelegram) {
           if (route.approvalStatus === "approved") {
+            const routeNumberSummary = route.routeSerialCode
+              ? `صادر السلطة المعتمدة: ${route.routeSerialCode}، وارد الجهة المستلمة: ${route.incomingSerialCode ?? "غير متاح"}`
+              : `الوارد لدى السلطة الأعلى: ${route.incomingSerialCode ?? "غير متاح"}`;
             await notifyUser({
               userId: route.forwardedByUserId,
               organizationId: route.fromOrganizationId,
               type: "route.approved",
               title: "تم اعتماد إحالة البرقية",
-              body: `اعتمدت السلطة الأعلى إحالة ${routedTelegram.serialCode}. رقم الإحالة الجديد: ${route.routeSerialCode ?? "غير متاح"}.`,
+              body: `اعتمدت السلطة الأعلى البرقية ${routedTelegram.serialCode}. ${routeNumberSummary}.`,
               telegramId: routedTelegram.id,
               routeId: route.id,
             });
@@ -2917,7 +2920,7 @@ export const appRouter = router({
               organizationId: route.toOrganizationId,
               type: "route.approved",
               title: "برقية واردة معتمدة",
-              body: `وردت البرقية برقم وارد ${route.incomingSerialCode ?? "غير متاح"}، وصادر القيادة ${route.routeSerialCode ?? "غير متاح"}.`,
+              body: `وردت البرقية. ${routeNumberSummary}.`,
               telegramId: routedTelegram.id,
               routeId: route.id,
             });

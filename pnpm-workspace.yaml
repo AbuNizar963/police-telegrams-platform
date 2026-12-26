@@ -5,7 +5,7 @@ patchedDependencies:
   wouter@3.7.1: patches/wouter@3.7.1.patch
 
 overrides:
-  # Security floors for vulnerable direct and transitive dependencies.
+  # Security floors for vulnerable direct and transitive dependencies; keep aligned with main.
   tailwindcss>nanoid: 3.3.7
   mdast-util-to-hast: ">=13.2.1"
   dompurify: ">=3.4.0"

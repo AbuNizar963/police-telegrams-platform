@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(12);
+SELECT plan(14);
 
 CREATE TEMP TABLE annual_serial_test_context (
   organization_id uuid NOT NULL,
@@ -295,6 +295,59 @@ SELECT results_eq(
      ) $$,
   $$ VALUES (47002::integer) $$,
   'preview uses the selected year and does not inherit another year cursor'
+);
+
+INSERT INTO public.organization_serial_counters (
+  "organizationId", direction, "serialYear", "nextSerial"
+)
+SELECT destination_organization_id, 'outgoing', 2025, 47012
+FROM annual_serial_test_context
+ON CONFLICT ("organizationId", direction, "serialYear")
+DO UPDATE SET "nextSerial" = EXCLUDED."nextSerial";
+
+INSERT INTO public.organization_serial_reservations (
+  "organizationId", direction, "serialYear", "serialNumber"
+)
+SELECT destination_organization_id, 'outgoing', 2025, 47011
+FROM annual_serial_test_context;
+
+UPDATE public.telegram_routes
+SET
+  "routeSerialNumber" = 47011,
+  "routeSerialCode" = 'POL-2025-06-15-47011',
+  "routeSerialOrganizationId" = (
+    SELECT destination_organization_id FROM annual_serial_test_context
+  ),
+  "routeSerialYear" = 2025
+WHERE "routeSerialCode" = 'POL-2025-06-15-47010';
+
+DELETE FROM public.telegram_routes
+WHERE "routeSerialCode" = 'POL-2025-06-15-47011';
+
+SELECT is(
+  (
+    SELECT count(*)::integer
+    FROM public.organization_serial_reservations AS reservation
+    JOIN annual_serial_test_context AS context
+      ON context.destination_organization_id = reservation."organizationId"
+    WHERE reservation.direction = 'outgoing'
+      AND reservation."serialYear" = 2025
+      AND reservation."serialNumber" = 47011
+  ),
+  0,
+  'deleting a route releases the reservation from its actual issuing organization'
+);
+
+SELECT results_eq(
+  $ SELECT "nextSerial"
+     FROM public.organization_serial_counters
+     WHERE "organizationId" = (
+       SELECT destination_organization_id FROM annual_serial_test_context
+     )
+       AND direction = 'outgoing'
+       AND "serialYear" = 2025 $,
+  $ VALUES (47011::integer) $,
+  'deleting a route reclaims the cursor for the actual issuing organization'
 );
 
 SELECT * FROM finish();

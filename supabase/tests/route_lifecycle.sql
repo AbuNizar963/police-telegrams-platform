@@ -1,6 +1,6 @@
 begin;
 
-select plan(21);
+select plan(22);
 
 select has_function(
   'public',
@@ -213,6 +213,72 @@ select is(
   ),
   null::integer,
   'a route has no outgoing serial before the higher authority approves it'
+);
+
+insert into public.telegrams (
+  "serialNumber",
+  "serialCode",
+  "createdByUserId",
+  "creatorName",
+  subject,
+  recipient,
+  body,
+  classification,
+  priority,
+  category,
+  status,
+  "organizationId",
+  "currentOrganizationId"
+)
+select
+  9100004,
+  'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004',
+  actor.id,
+  actor.name,
+  'Authority to subordinate route',
+  'Test Unit A',
+  'The authority issues the original telegram to its subordinate for execution',
+  'normal',
+  'normal',
+  'administrative',
+  'approved',
+  governorate_a.id,
+  governorate_a.id
+from public.users as actor
+join public.organizations as governorate_a on governorate_a.code = 'TEST-ROUTE-GOV-A'
+where actor.name = 'Test Governorate A Approver';
+
+select lives_ok(
+  $
+    select public.route_telegram(
+      telegram.id,
+      governorate_a.id,
+      unit_a.id,
+      actor.id,
+      'authority directs subordinate to execute'
+    )
+    from public.telegrams as telegram
+    join public.organizations as governorate_a on governorate_a.code = 'TEST-ROUTE-GOV-A'
+    join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
+    join public.users as actor on actor.name = 'Test Governorate A Approver'
+    where telegram."serialCode" = 'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004'
+  $,
+  'the higher authority can route directly to its subordinate'
+);
+
+select is(
+  (
+    select route."approvalStatus" || ':' || telegram."currentOrganizationId"::text
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    where telegram."serialCode" = 'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004'
+  ),
+  (
+    select 'not_required:' || organization.id::text
+    from public.organizations as organization
+    where organization.code = 'TEST-ROUTE-UNIT-A'
+  ),
+  'authority-to-subordinate routing transfers the telegram without an approval loop'
 );
 
 select ok(

@@ -2910,9 +2910,13 @@ export const appRouter = router({
             const routeNumberSummary = route.routeSerialCode
               ? [
                   `صادر السلطة المعتمدة: ${route.routeSerialCode}`,
-                  `وارد الجهة المستلمة: ${route.incomingSerialCode ?? "غير متاح"}`,
+                  `وارد الجهة المستلمة: ${
+                    route.incomingSerialCode ?? "غير متاح"
+                  }`,
                 ].join("، ")
-              : `الوارد لدى السلطة الأعلى: ${route.incomingSerialCode ?? "غير متاح"}`;
+              : `الوارد لدى السلطة الأعلى: ${
+                  route.incomingSerialCode ?? "غير متاح"
+                }`;
             await notifyUser({
               userId: route.forwardedByUserId,
               organizationId: route.fromOrganizationId,
@@ -2938,9 +2942,14 @@ export const appRouter = router({
                 organizationId: route.toOrganizationId,
                 type: "route.approved",
                 title: "برقية واردة معتمدة",
-                body: `وردت البرقية برقم وارد ${route.incomingSerialCode ?? "غير متاح"}.`,
+                body: [
+                  `وردت البرقية برقم وارد ${
+                    route.incomingSerialCode ?? "غير متاح"
+                  }.`,
+                ].join(" "),
                 telegramId: routedTelegram.id,
-                serialCode: route.incomingSerialCode ?? routedTelegram.serialCode,
+                serialCode:
+                  route.incomingSerialCode ?? routedTelegram.serialCode,
                 routeId: route.id,
                 routeSerialCode: route.routeSerialCode,
               });

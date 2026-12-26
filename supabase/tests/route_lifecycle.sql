@@ -1,6 +1,6 @@
 begin;
 
-select plan(23);
+select plan(24);
 
 select has_function(
   'public',
@@ -218,6 +218,9 @@ select is(
 insert into public.telegrams (
   "serialNumber",
   "serialCode",
+  "telegramDate",
+  "organizationSerialNumber",
+  "organizationSerialCode",
   "createdByUserId",
   "creatorName",
   subject,
@@ -233,6 +236,9 @@ insert into public.telegrams (
 select
   9100004,
   'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004',
+  '2026-06-16T12:00:00Z'::timestamptz,
+  16,
+  'UNIT-A-2026-06-16-00016',
   actor.id,
   actor.name,
   'Authority to subordinate route',
@@ -279,6 +285,22 @@ select is(
     where organization.code = 'TEST-ROUTE-UNIT-A'
   ),
   'authority-to-subordinate routing transfers the telegram without an approval loop'
+);
+
+select ok(
+  exists (
+    select 1
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    join public.organizations as authority
+      on authority.id = route."routeSerialOrganizationId"
+    where telegram."serialCode" = 'TEST-ROUTE-AUTHORITY-TO-CHILD-9100004'
+      and authority.code = 'TEST-ROUTE-GOV-A'
+      and route."routeSerialNumber" is not null
+      and route."incomingSerialNumber" is not null
+      and telegram."organizationSerialNumber" = 16
+  ),
+  'direct authority handoff atomically allocates authority outgoing and destination incoming serials without changing the original'
 );
 
 select ok(

@@ -244,9 +244,13 @@ async function createOrganizationAccount(input: {
 }): Promise<{ username: string; password: string; userId: number }> {
   const client = getSupabaseAdmin();
   const prefix = organizationAccountPrefix(input.organization.type);
-  const codeSlug = transliterateOrganizationName(
+  const normalizedCodeSlug = transliterateOrganizationName(
     input.organization.code
-  ).replace(new RegExp(`^${prefix}_`, "i"), "");
+  );
+  const codePrefix = `${prefix}_`;
+  const codeSlug = normalizedCodeSlug.startsWith(codePrefix)
+    ? normalizedCodeSlug.slice(codePrefix.length)
+    : normalizedCodeSlug;
   const base = `${prefix}_${codeSlug}`;
   let username = base;
   for (let suffix = 2; ; suffix += 1) {

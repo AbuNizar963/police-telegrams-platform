@@ -631,7 +631,8 @@ export function registerStorageRoutes(app: Express): void {
         res.set("Vary", "Cookie");
         res.set("Content-Type", actualContentType);
         res.set("X-Content-Type-Options", "nosniff");
-        res.send(asset.body);
+        res.set("Content-Length", String(asset.body.length));
+        res.end(req.method === "HEAD" ? undefined : asset.body);
       } catch (error) {
         if (error instanceof StorageAccessDeniedError) {
           res.status(403).send("Storage access denied");
@@ -686,16 +687,13 @@ export function registerStorageRoutes(app: Express): void {
           key,
           asset.contentType
         );
-        if (asset.body.length > MAX_DEPARTMENT_LOGO_RESPONSE_BYTES) {
-          res.status(413).send("Logo exceeds the serverless image size limit");
-          return;
-        }
 
         res.set("Cache-Control", "private, no-store");
         res.set("Vary", "Cookie");
         res.set("Content-Type", contentType);
         res.set("X-Content-Type-Options", "nosniff");
-        res.send(asset.body);
+        res.set("Content-Length", String(asset.body.length));
+        res.end(req.method === "HEAD" ? undefined : asset.body);
         return;
       }
 

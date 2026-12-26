@@ -87,6 +87,7 @@ import { registerStorageRoutes } from "./storageRoutes";
 type FakeResponse = {
   status: ReturnType<typeof vi.fn>;
   send: ReturnType<typeof vi.fn>;
+  end: ReturnType<typeof vi.fn>;
   set: ReturnType<typeof vi.fn>;
   json: ReturnType<typeof vi.fn>;
   redirect: ReturnType<typeof vi.fn>;
@@ -116,6 +117,7 @@ function createRouteHarness() {
   const res: FakeResponse = {
     status: vi.fn().mockReturnThis(),
     send: vi.fn().mockReturnThis(),
+    end: vi.fn().mockReturnThis(),
     set: vi.fn().mockReturnThis(),
     json: vi.fn().mockReturnThis(),
     redirect: vi.fn().mockReturnThis(),
@@ -141,6 +143,7 @@ function createDepartmentLogoUploadHarness() {
   const res: FakeResponse = {
     status: vi.fn().mockReturnThis(),
     send: vi.fn().mockReturnThis(),
+    end: vi.fn().mockReturnThis(),
     set: vi.fn().mockReturnThis(),
     json: vi.fn().mockReturnThis(),
     redirect: vi.fn().mockReturnThis(),
@@ -174,6 +177,7 @@ function createSignedTelegramAttachmentHarness() {
   const res: FakeResponse = {
     status: vi.fn().mockReturnThis(),
     send: vi.fn().mockReturnThis(),
+    end: vi.fn().mockReturnThis(),
     set: vi.fn().mockReturnThis(),
     json: vi.fn().mockReturnThis(),
     redirect: vi.fn().mockReturnThis(),
@@ -631,9 +635,8 @@ describe("storage route", () => {
     expect(storageDownload).toHaveBeenCalledWith(key);
     expect(res.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
     expect(res.set).toHaveBeenCalledWith("Content-Type", "image/png");
-    expect(res.send).toHaveBeenCalledWith(
-      Buffer.from([0x89, 0x50, 0x4e, 0x47])
-    );
+    expect(res.set).toHaveBeenCalledWith("Content-Length", "4");
+    expect(res.end).toHaveBeenCalledWith(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   });
 
   it("serves historical WebP logos with the correct content type", async () => {
@@ -737,10 +740,19 @@ describe("storage route", () => {
     expect(storageGetSignedUrl).not.toHaveBeenCalled();
     expect(res.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
     expect(res.set).toHaveBeenCalledWith("Content-Type", "image/png");
-    expect(res.send).toHaveBeenCalledWith(
-      Buffer.from([0x89, 0x50, 0x4e, 0x47])
-    );
+    expect(res.end).toHaveBeenCalledWith(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     expect(res.redirect).not.toHaveBeenCalled();
+  });
+
+  it("returns logo headers without a body for HEAD requests", async () => {
+    const key =
+      "department/logos/550e8400-e29b-41d4-a716-446655440000/550e8400-e29b-41d4-a716-446655440000-badge.png";
+    const { handler, res } = createRouteHarness();
+
+    await handler({ method: "HEAD", params: { key: key.split("/") } }, res);
+
+    expect(res.set).toHaveBeenCalledWith("Content-Length", "4");
+    expect(res.end).toHaveBeenCalledWith(undefined);
   });
 
   it("denies logo reads for a different organization", async () => {
@@ -775,7 +787,7 @@ describe("storage route", () => {
     expect(res.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
     expect(res.set).toHaveBeenCalledWith("Vary", "Cookie");
     expect(res.set).toHaveBeenCalledWith("Content-Type", "image/jpeg");
-    expect(res.send).toHaveBeenCalledWith(imageBytes);
+    expect(res.end).toHaveBeenCalledWith(imageBytes);
     expect(res.redirect).not.toHaveBeenCalled();
   });
 
@@ -840,7 +852,7 @@ describe("storage route", () => {
     expect(storageDownload).toHaveBeenCalledWith(key);
     expect(storageGetSignedUrl).not.toHaveBeenCalled();
     expect(res.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
-    expect(res.send).toHaveBeenCalled();
+    expect(res.end).toHaveBeenCalled();
     expect(res.redirect).not.toHaveBeenCalled();
   });
 
@@ -853,7 +865,7 @@ describe("storage route", () => {
 
     expect(storageDownload).toHaveBeenCalledWith(key);
     expect(storageGetSignedUrl).not.toHaveBeenCalled();
-    expect(res.send).toHaveBeenCalled();
+    expect(res.end).toHaveBeenCalled();
     expect(res.redirect).not.toHaveBeenCalled();
   });
 
@@ -871,7 +883,7 @@ describe("storage route", () => {
       "550e8400-e29b-41d4-a716-446655440000"
     );
     expect(storageDownload).toHaveBeenCalledWith(key);
-    expect(res.send).toHaveBeenCalled();
+    expect(res.end).toHaveBeenCalled();
     expect(res.status).not.toHaveBeenCalled();
   });
 

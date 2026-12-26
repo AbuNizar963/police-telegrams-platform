@@ -27,3 +27,15 @@ Do not include real user data, production tokens, credentials, private keys, or 
 ## Security verification
 
 A pending, cancelled, skipped, or inconclusive check is not a pass. Report checks that could not run and residual risks explicitly. This repository's security baseline is an engineering process; it is not an OWASP certification or a guarantee that no vulnerabilities exist.
+
+## Private vulnerability reporting
+
+Use GitHub's private vulnerability reporting feature:
+[Report a vulnerability privately](https://github.com/AbuNizar963/police-telegrams-platform/security/advisories/new).
+If the feature is unavailable, contact the
+[repository owner](https://github.com/AbuNizar963) privately and request a
+secure disclosure channel before sharing technical details.
+
+Do not access, modify, disrupt, or test production systems or real user data
+without explicit authorization. Coordinate disclosure privately with the
+maintainers and allow them to investigate before publishing technical details.

@@ -232,10 +232,69 @@ void main() {
     await tester.tap(find.text('إرسال البرقية'));
     await tester.pumpAndSettle();
 
-    expect(api.lastInput?['requestedOrganizationSerialNumber'], 73);
+    expect(api.lastInput?['requestedOrganizationSerialNumber'], isNull);
     expect(api.lastInput?['subject'], 'بلاغ اختباري');
     expect(api.lastInput?['body'], 'تفاصيل البلاغ للاختبار');
     expect(api.lastInput?['recipientOrganizationId'], 'destination-1');
+  });
+
+  testWidgets('advanced composer sends a serial only after manual editing', (
+    tester,
+  ) async {
+    final api = _ScreenTestApi();
+    await tester.pumpWidget(_host(AdvancedCreateTelegramSheet(api: api)));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('الموضوع'),
+      240,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.hintText == 'عنوان مختصر ودقيق للبلاغ',
+      ),
+      'بلاغ يدوي الرقم',
+    );
+    await tester.scrollUntilVisible(
+      find.text('نص البرقية'),
+      240,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.hintText == 'اكتب تفاصيل البلاغ...',
+      ),
+      'تفاصيل البرقية ذات الرقم اليدوي',
+    );
+    await tester.scrollUntilVisible(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.hintText == 'رقم البرقية',
+      ),
+      240,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.hintText == 'رقم البرقية',
+      ),
+      '99',
+    );
+    await tester.scrollUntilVisible(
+      find.text('إرسال البرقية'),
+      240,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('إرسال البرقية'));
+    await tester.pumpAndSettle();
+
+    expect(api.lastInput?['requestedOrganizationSerialNumber'], 99);
   });
 
   testWidgets('advanced composer supports priority and broadcast selection', (

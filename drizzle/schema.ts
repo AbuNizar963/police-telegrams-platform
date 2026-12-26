@@ -1,11 +1,13 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   uniqueIndex,
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   serial,
   smallint,
   text,
@@ -220,6 +222,77 @@ export const departmentSettings = pgTable(
   ]
 );
 
+export const organizationSerialCounters = pgTable(
+  "organization_serial_counters",
+  {
+    organizationId: uuid("organizationId")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    direction: text("direction").notNull(),
+    serialYear: integer("serialYear").notNull(),
+    nextSerial: integer("nextSerial").notNull(),
+    updatedAt: timestamp("updatedAt", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  table => [
+    primaryKey({
+      name: "organization_serial_counters_pkey",
+      columns: [table.organizationId, table.direction, table.serialYear],
+    }),
+    check(
+      "organization_serial_counters_direction_check",
+      sql`${table.direction} in ('outgoing', 'incoming')`
+    ),
+    check(
+      "organization_serial_counters_serialYear_check",
+      sql`${table.serialYear} between 1 and 9999`
+    ),
+    check(
+      "organization_serial_counters_nextSerial_check",
+      sql`${table.nextSerial} > 0`
+    ),
+  ]
+);
+
+export const organizationSerialReservations = pgTable(
+  "organization_serial_reservations",
+  {
+    organizationId: uuid("organizationId")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    direction: varchar("direction", { length: 8 }).notNull(),
+    serialYear: integer("serialYear").notNull(),
+    serialNumber: integer("serialNumber").notNull(),
+    createdAt: timestamp("createdAt", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  table => [
+    primaryKey({
+      name: "organization_serial_reservations_pkey",
+      columns: [
+        table.organizationId,
+        table.direction,
+        table.serialYear,
+        table.serialNumber,
+      ],
+    }),
+    check(
+      "organization_serial_reservations_direction_check",
+      sql`${table.direction} in ('outgoing', 'incoming')`
+    ),
+    check(
+      "organization_serial_reservations_serialYear_check",
+      sql`${table.serialYear} between 1 and 9999`
+    ),
+    check(
+      "organization_serial_reservations_serialNumber_check",
+      sql`${table.serialNumber} > 0`
+    ),
+  ]
+);
+
 export const platformDocumentSettings = pgTable("platform_document_settings", {
   id: smallint("id").primaryKey().default(1),
   showMinistryWatermarkText: boolean("showMinistryWatermarkText")
@@ -293,6 +366,7 @@ export const telegrams = pgTable(
       .notNull()
       .references(() => organizations.id),
     organizationSerialNumber: integer("organizationSerialNumber"),
+    organizationSerialYear: integer("organizationSerialYear"),
     organizationSerialCode: varchar("organizationSerialCode", { length: 48 }),
     creatorName: varchar("creatorName", { length: 255 }).notNull(),
     creatorEmail: varchar("creatorEmail", { length: 320 }),
@@ -324,6 +398,10 @@ export const telegrams = pgTable(
     index("telegrams_created_at_idx").on(table.createdAt),
     index("telegrams_classification_idx").on(table.classification),
     uniqueIndex("telegrams_idempotency_key_idx").on(table.idempotencyKey),
+    check(
+      "telegrams_org_serial_year_consistency",
+      sql`(${table.organizationSerialNumber} is null) = (${table.organizationSerialYear} is null)`
+    ),
   ]
 );
 
@@ -453,8 +531,14 @@ export const telegramRoutes = pgTable(
     receiverDecisionAt: timestamp("receiverDecisionAt", { withTimezone: true }),
     receiverDecisionReason: text("receiverDecisionReason"),
     routeSerialNumber: integer("routeSerialNumber"),
+    routeSerialOrganizationId: uuid("routeSerialOrganizationId").references(
+      () => organizations.id,
+      { onDelete: "restrict" }
+    ),
+    routeSerialYear: integer("routeSerialYear"),
     routeSerialCode: varchar("routeSerialCode", { length: 48 }),
     incomingSerialNumber: integer("incomingSerialNumber"),
+    incomingSerialYear: integer("incomingSerialYear"),
     incomingSerialCode: varchar("incomingSerialCode", { length: 48 }),
     note: text("note"),
     createdAt: timestamp("createdAt", { withTimezone: true })
@@ -474,6 +558,18 @@ export const telegramRoutes = pgTable(
       table.createdAt
     ),
     index("telegram_routes_forwarder_idx").on(table.forwardedByUserId),
+    check(
+      "telegram_routes_outgoing_serial_year_consistency",
+      sql`(${table.routeSerialNumber} is null) = (${table.routeSerialYear} is null)`
+    ),
+    check(
+      "telegram_routes_incoming_serial_year_consistency",
+      sql`(${table.incomingSerialNumber} is null) = (${table.incomingSerialYear} is null)`
+    ),
+    check(
+      "telegram_routes_route_serial_owner_consistency",
+      sql`(${table.routeSerialNumber} is null) = (${table.routeSerialOrganizationId} is null)`
+    ),
   ]
 );
 

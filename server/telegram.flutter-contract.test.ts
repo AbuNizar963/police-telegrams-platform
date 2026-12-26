@@ -244,7 +244,8 @@ describe("Flutter tRPC API contract", () => {
       field =>
         !contractFields.has(field) ||
         (dartSource.length > 0 &&
-          !new RegExp(`\\[['"]${field}['"]\\]`).test(dartSource))
+          !dartSource.includes(`['${field}']`) &&
+          !dartSource.includes(`["${field}"]`))
     );
     expect(missing).toEqual([]);
   });

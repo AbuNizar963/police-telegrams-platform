@@ -30,10 +30,11 @@ A pending, cancelled, skipped, or inconclusive check is not a pass. Report check
 
 ## Private vulnerability reporting
 
-Open the repository's **Security** tab and use **Report a vulnerability** to
-submit a private report through GitHub. If that option is unavailable, contact
-the repository owner privately through their verified GitHub profile and
-request a secure disclosure channel before sharing technical details.
+Use GitHub's private vulnerability reporting feature:
+[Report a vulnerability privately](https://github.com/AbuNizar963/police-telegrams-platform/security/advisories/new).
+If the feature is unavailable, contact the
+[repository owner](https://github.com/AbuNizar963) privately and request a
+secure disclosure channel before sharing technical details.
 
 Do not access, modify, disrupt, or test production systems or real user data
 without explicit authorization. Coordinate disclosure privately with the

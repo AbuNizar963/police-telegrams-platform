@@ -227,10 +227,7 @@ describe("GET /api/verify/:token", () => {
 
   it("uses Vercel's stable client IP header rather than an instance proxy IP", async () => {
     const clientIp = "203.0.113.22";
-    const expectedKeyHash = createHmac(
-      "sha256",
-      mocked.authSessionSecret
-    )
+    const expectedKeyHash = createHmac("sha256", mocked.authSessionSecret)
       .update(`verification:ip:${clientIp}`)
       .digest("hex");
     vi.stubEnv("VERCEL", "1");

@@ -51,15 +51,8 @@ WHERE telegram."organizationSerialNumber" IS NOT NULL
   AND telegram."organizationSerialYear" IS NULL;
 
 UPDATE public.telegram_routes AS route
-SET "routeSerialOrganizationId" = CASE
-  WHEN route."routeSerialNumber" IS NULL THEN NULL
-  WHEN route."approvalStatus" = 'approved'
-    THEN coalesce(source_organization."parentOrganizationId", route."fromOrganizationId")
-  ELSE route."fromOrganizationId"
-END
-FROM public.organizations AS source_organization
-WHERE source_organization.id = route."fromOrganizationId"
-  AND route."routeSerialNumber" IS NOT NULL
+SET "routeSerialOrganizationId" = route."fromOrganizationId"
+WHERE route."routeSerialNumber" IS NOT NULL
   AND route."routeSerialOrganizationId" IS NULL;
 
 UPDATE public.telegram_routes AS route

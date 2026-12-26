@@ -36,17 +36,22 @@ ALTER TABLE public.telegram_routes
 
 -- Backfill historical years without changing any historical serial number/code.
 UPDATE public.telegrams AS telegram
-SET "organizationSerialYear" = extract(
-  year FROM coalesce(telegram."telegramDate", telegram."createdAt")
-    AT TIME ZONE coalesce(
-      (
-        SELECT nullif(settings.timezone, '')
-        FROM public.department_settings AS settings
-        WHERE settings."organizationId" = telegram."organizationId"
-      ),
-      'Asia/Damascus'
-    )
-)::integer
+SET "organizationSerialYear" = coalesce(
+  substring(
+    telegram."organizationSerialCode" from '([0-9]{4})-[0-9]{2}-[0-9]{2}-[0-9]+$'
+  )::integer,
+  extract(
+    year FROM coalesce(telegram."telegramDate", telegram."createdAt")
+      AT TIME ZONE coalesce(
+        (
+          SELECT nullif(settings.timezone, '')
+          FROM public.department_settings AS settings
+          WHERE settings."organizationId" = telegram."organizationId"
+        ),
+        'Asia/Damascus'
+      )
+  )::integer
+)
 WHERE telegram."organizationSerialNumber" IS NOT NULL
   AND telegram."organizationSerialYear" IS NULL;
 
@@ -58,25 +63,35 @@ WHERE route."routeSerialNumber" IS NOT NULL
 UPDATE public.telegram_routes AS route
 SET
   "routeSerialYear" = CASE
-    WHEN route."routeSerialNumber" IS NOT NULL THEN extract(
-      year FROM coalesce(telegram."telegramDate", telegram."createdAt", route."createdAt")
-        AT TIME ZONE coalesce(
-          (SELECT nullif(settings.timezone, '') FROM public.department_settings AS settings
-           WHERE settings."organizationId" = coalesce(route."routeSerialOrganizationId", route."fromOrganizationId")),
-          'Asia/Damascus'
-        )
-    )::integer
+    WHEN route."routeSerialNumber" IS NOT NULL THEN coalesce(
+      substring(
+        route."routeSerialCode" from '([0-9]{4})-[0-9]{2}-[0-9]{2}-[0-9]+$'
+      )::integer,
+      extract(
+        year FROM coalesce(telegram."telegramDate", telegram."createdAt", route."createdAt")
+          AT TIME ZONE coalesce(
+            (SELECT nullif(settings.timezone, '') FROM public.department_settings AS settings
+             WHERE settings."organizationId" = coalesce(route."routeSerialOrganizationId", route."fromOrganizationId")),
+            'Asia/Damascus'
+          )
+      )::integer
+    )
     ELSE NULL
   END,
   "incomingSerialYear" = CASE
-    WHEN route."incomingSerialNumber" IS NOT NULL THEN extract(
-      year FROM coalesce(telegram."telegramDate", telegram."createdAt", route."createdAt")
-        AT TIME ZONE coalesce(
-          (SELECT nullif(settings.timezone, '') FROM public.department_settings AS settings
-           WHERE settings."organizationId" = route."toOrganizationId"),
-          'Asia/Damascus'
-        )
-    )::integer
+    WHEN route."incomingSerialNumber" IS NOT NULL THEN coalesce(
+      substring(
+        route."incomingSerialCode" from '([0-9]{4})-[0-9]{2}-[0-9]{2}-[0-9]+$'
+      )::integer,
+      extract(
+        year FROM coalesce(telegram."telegramDate", telegram."createdAt", route."createdAt")
+          AT TIME ZONE coalesce(
+            (SELECT nullif(settings.timezone, '') FROM public.department_settings AS settings
+             WHERE settings."organizationId" = route."toOrganizationId"),
+            'Asia/Damascus'
+          )
+      )::integer
+    )
     ELSE NULL
   END
 FROM public.telegrams AS telegram

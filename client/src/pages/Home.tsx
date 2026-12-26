@@ -2380,7 +2380,7 @@ function TelegramComposer({
       classification: Classification;
       priority: Priority;
       category: Category;
-      requestedOrganizationSerialNumber: number;
+      requestedOrganizationSerialNumber?: number;
     },
     attachment?: File
   ) => void;
@@ -2468,7 +2468,14 @@ function TelegramComposer({
       return;
     }
 
-    if (!/^[1-9]\d{0,8}$/.test(serialNumber)) {
+    const requestedSerial =
+      serialNumberEdited && serialNumber.trim()
+        ? Number(serialNumber)
+        : undefined;
+    if (
+      requestedSerial !== undefined &&
+      !/^[1-9]\d{0,8}$/.test(serialNumber.trim())
+    ) {
       toast.error("أدخل رقم برقية صحيحًا");
       return;
     }
@@ -2483,7 +2490,9 @@ function TelegramComposer({
         classification,
         priority,
         category,
-        requestedOrganizationSerialNumber: Number(serialNumber),
+        ...(requestedSerial !== undefined
+          ? { requestedOrganizationSerialNumber: requestedSerial }
+          : {}),
       },
       attachment ?? undefined
     );

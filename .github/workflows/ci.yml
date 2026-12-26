@@ -43,6 +43,11 @@ jobs:
             exit 1
           fi
 
+      - name: Inspect Prettier output for annual serial changes
+        run: |
+          pnpm exec prettier --write server/db.ts
+          git --no-pager diff -- server/db.ts
+
       - name: Check formatting for changed files
         shell: bash
         env:

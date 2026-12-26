@@ -631,7 +631,6 @@ export function registerStorageRoutes(app: Express): void {
         res.set("Vary", "Cookie");
         res.set("Content-Type", actualContentType);
         res.set("X-Content-Type-Options", "nosniff");
-        // The payload is a validated raster image, never user-supplied HTML.
         res.set("Content-Length", String(asset.body.length));
         res.end(req.method === "HEAD" ? undefined : asset.body);
       } catch (error) {
@@ -693,7 +692,6 @@ export function registerStorageRoutes(app: Express): void {
         res.set("Vary", "Cookie");
         res.set("Content-Type", contentType);
         res.set("X-Content-Type-Options", "nosniff");
-        // The payload is a validated raster image, never user-supplied HTML.
         res.set("Content-Length", String(asset.body.length));
         res.end(req.method === "HEAD" ? undefined : asset.body);
         return;

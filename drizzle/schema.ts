@@ -503,6 +503,10 @@ export const telegramRoutes = pgTable(
     receiverDecisionAt: timestamp("receiverDecisionAt", { withTimezone: true }),
     receiverDecisionReason: text("receiverDecisionReason"),
     routeSerialNumber: integer("routeSerialNumber"),
+    routeSerialOrganizationId: uuid("routeSerialOrganizationId").references(
+      () => organizations.id,
+      { onDelete: "restrict" }
+    ),
     routeSerialYear: integer("routeSerialYear"),
     routeSerialCode: varchar("routeSerialCode", { length: 48 }),
     incomingSerialNumber: integer("incomingSerialNumber"),

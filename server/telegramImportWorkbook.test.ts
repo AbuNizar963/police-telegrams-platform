@@ -154,7 +154,6 @@ describe("server-side password protected workbook preview", () => {
     );
   });
 
-
   it("fuzzes Arabic header normalization and duplicate serial detection", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -171,10 +170,7 @@ describe("server-side password protected workbook preview", () => {
           const serialHeaderCharacters = Array.from("الرقم المتسلسل");
           serialHeaderCharacters[0] = alif;
           generatedHeaders[0] = serialHeaderCharacters
-            .map(
-              (character, index) =>
-                `${character}${separators[index] ?? ""}`
-            )
+            .map((character, index) => `${character}${separators[index] ?? ""}`)
             .join("");
 
           generatedHeaders.forEach((header, index) =>
@@ -182,9 +178,8 @@ describe("server-side password protected workbook preview", () => {
           );
 
           const westernSerial = String(serial);
-          const arabicSerial = westernSerial.replace(
-            /\d/g,
-            (digit) => "٠١٢٣٤٥٦٧٨٩".charAt(Number(digit))
+          const arabicSerial = westernSerial.replace(/\d/g, digit =>
+            "٠١٢٣٤٥٦٧٨٩".charAt(Number(digit))
           );
           const rows = [
             [
@@ -211,9 +206,7 @@ describe("server-side password protected workbook preview", () => {
           rows.forEach((row, rowIndex) =>
             row.forEach((value, columnIndex) => {
               sheet
-                .cell(
-                  `${String.fromCharCode(65 + columnIndex)}${rowIndex + 2}`
-                )
+                .cell(`${String.fromCharCode(65 + columnIndex)}${rowIndex + 2}`)
                 .value(value);
             })
           );

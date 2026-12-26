@@ -4898,7 +4898,7 @@ function TelegramDetail({
                     </span>
                     {route.routeSerialCode ? (
                       <span className="rounded-md bg-primary/10 px-2 py-1 font-semibold text-primary">
-                        صادر الجهة المحيلة: {route.routeSerialCode}
+                        صادر الجهة المُصدِرة: {route.routeSerialCode}
                       </span>
                     ) : null}
                     {route.incomingSerialCode ? (

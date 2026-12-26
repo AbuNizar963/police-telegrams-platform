@@ -1,0 +1,171 @@
+BEGIN;
+
+SELECT plan(6);
+
+CREATE TEMP TABLE annual_serial_test_context (
+  organization_id uuid NOT NULL,
+  user_id integer
+) ON COMMIT DROP;
+
+WITH organization_row AS (
+  INSERT INTO public.organizations (code, name, type)
+  VALUES ('PGTAP-ANNUAL-SERIAL', 'جهة اختبار الترقيم السنوي', 'department')
+  RETURNING id
+), settings_row AS (
+  INSERT INTO public.department_settings (
+    "configKey",
+    "organizationId",
+    "serialStart",
+    "incomingSerialStart",
+    "nextOutgoingSerial",
+    "nextIncomingSerial",
+    timezone
+  )
+  SELECT 'pgtap-annual-serial', id, 47000, 53000, 47000, 53000, 'Asia/Damascus'
+  FROM organization_row
+  RETURNING "organizationId"
+)
+INSERT INTO annual_serial_test_context (organization_id)
+SELECT "organizationId" FROM settings_row;
+
+WITH test_user AS (
+  INSERT INTO public.users (
+    "authUserId", name, "loginMethod", "organizationId"
+  )
+  SELECT gen_random_uuid(), 'PGTAP Annual Serial', 'annual-serial-test', organization_id
+  FROM annual_serial_test_context
+  RETURNING id, "organizationId"
+)
+UPDATE annual_serial_test_context AS context
+SET user_id = test_user.id
+FROM test_user
+WHERE context.organization_id = test_user."organizationId";
+
+INSERT INTO public.telegrams (
+  "serialNumber",
+  "serialCode",
+  "verificationToken",
+  "telegramDate",
+  "createdByUserId",
+  "organizationId",
+  "currentOrganizationId",
+  "organizationSerialNumber",
+  "organizationSerialCode",
+  "creatorName",
+  subject,
+  recipient,
+  body,
+  classification,
+  priority,
+  category,
+  status
+)
+SELECT
+  coalesce((SELECT max("serialNumber") FROM public.telegrams), 0) + 100000,
+  'PGTAP-ANNUAL-2025',
+  gen_random_uuid(),
+  '2025-06-15T12:00:00Z'::timestamptz,
+  (SELECT user_id FROM annual_serial_test_context),
+  organization_id,
+  organization_id,
+  47000,
+  'PGTAP-ANNUAL-2025-47000',
+  'اختبار pgTAP',
+  'اختبار رقم سنوي',
+  'جهة الاختبار',
+  'محتوى اختبار الترقيم السنوي',
+  'normal',
+  'normal',
+  'administrative',
+  'draft'
+FROM annual_serial_test_context;
+
+SELECT results_eq(
+  $$ SELECT public.allocate_organization_serial(
+       (SELECT organization_id FROM annual_serial_test_context), 'outgoing', 2025
+     ) $$,
+  $$ VALUES (47001::integer) $$,
+  'allocator continues after the prior-year number in that year'
+);
+
+SELECT results_eq(
+  $$ SELECT public.allocate_organization_serial(
+       (SELECT organization_id FROM annual_serial_test_context), 'outgoing', 2026
+     ) $$,
+  $$ VALUES (47000::integer) $$,
+  'new calendar year restarts from the configured start'
+);
+
+SELECT results_eq(
+  $$ SELECT public.allocate_organization_serial(
+       (SELECT organization_id FROM annual_serial_test_context), 'outgoing', 2026
+     ) $$,
+  $$ VALUES (47001::integer) $$,
+  'the year-specific cursor reserves numbers before telegram insertion'
+);
+
+INSERT INTO public.telegrams (
+  "serialNumber",
+  "serialCode",
+  "verificationToken",
+  "telegramDate",
+  "createdByUserId",
+  "organizationId",
+  "currentOrganizationId",
+  "organizationSerialNumber",
+  "organizationSerialCode",
+  "creatorName",
+  subject,
+  recipient,
+  body,
+  classification,
+  priority,
+  category,
+  status
+)
+SELECT
+  coalesce((SELECT max("serialNumber") FROM public.telegrams), 0) + 100000,
+  'PGTAP-ANNUAL-2026',
+  gen_random_uuid(),
+  '2026-06-15T12:00:00Z'::timestamptz,
+  (SELECT user_id FROM annual_serial_test_context),
+  organization_id,
+  organization_id,
+  47000,
+  'PGTAP-ANNUAL-2026-47000',
+  'اختبار pgTAP',
+  'اختبار تكرار الرقم عبر السنوات',
+  'جهة الاختبار',
+  'يسمح بإعادة استخدام الرقم في سنة مختلفة',
+  'normal',
+  'normal',
+  'administrative',
+  'draft'
+FROM annual_serial_test_context;
+
+SELECT results_eq(
+  $$ SELECT "organizationSerialYear"
+     FROM public.telegrams
+     WHERE "serialCode" = 'PGTAP-ANNUAL-2026' $$,
+  $$ VALUES (2026::integer) $$,
+  'telegram trigger records the official year from telegramDate and organization timezone'
+);
+
+SELECT results_eq(
+  $$ SELECT public.allocate_organization_serial(
+       (SELECT organization_id FROM annual_serial_test_context), 'outgoing', 2026
+     ) $$,
+  $$ VALUES (47002::integer) $$,
+  'allocator skips both reserved and persisted numbers in the current year'
+);
+
+SELECT results_eq(
+  $$ SELECT public.preview_organization_outgoing_serial(
+       (SELECT organization_id FROM annual_serial_test_context), 2025
+     ) $$,
+  $$ VALUES (47002::integer) $$,
+  'preview uses the selected year and does not inherit another year cursor'
+);
+
+SELECT * FROM finish();
+ROLLBACK;

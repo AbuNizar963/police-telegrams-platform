@@ -120,6 +120,50 @@ BEGIN
 END;
 $$;
 
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.telegrams'::regclass
+      AND conname = 'telegrams_org_serial_year_consistency'
+  ) THEN
+    ALTER TABLE public.telegrams
+      ADD CONSTRAINT telegrams_org_serial_year_consistency
+      CHECK (("organizationSerialNumber" IS NULL) = ("organizationSerialYear" IS NULL))
+      NOT VALID;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.telegram_routes'::regclass
+      AND conname = 'telegram_routes_outgoing_serial_year_consistency'
+  ) THEN
+    ALTER TABLE public.telegram_routes
+      ADD CONSTRAINT telegram_routes_outgoing_serial_year_consistency
+      CHECK (("routeSerialNumber" IS NULL) = ("routeSerialYear" IS NULL))
+      NOT VALID;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.telegram_routes'::regclass
+      AND conname = 'telegram_routes_incoming_serial_year_consistency'
+  ) THEN
+    ALTER TABLE public.telegram_routes
+      ADD CONSTRAINT telegram_routes_incoming_serial_year_consistency
+      CHECK (("incomingSerialNumber" IS NULL) = ("incomingSerialYear" IS NULL))
+      NOT VALID;
+  END IF;
+END;
+$;
+
+ALTER TABLE public.telegrams
+  VALIDATE CONSTRAINT telegrams_org_serial_year_consistency;
+ALTER TABLE public.telegram_routes
+  VALIDATE CONSTRAINT telegram_routes_outgoing_serial_year_consistency;
+ALTER TABLE public.telegram_routes
+  VALIDATE CONSTRAINT telegram_routes_incoming_serial_year_consistency;
+
 CREATE UNIQUE INDEX IF NOT EXISTS telegrams_org_year_serial_unique_idx
   ON public.telegrams ("organizationId", "organizationSerialYear", "organizationSerialNumber")
   WHERE "organizationSerialNumber" IS NOT NULL;

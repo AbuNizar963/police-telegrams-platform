@@ -678,6 +678,10 @@ export function registerStorageRoutes(app: Express): void {
         if (asset.body.length === 0) {
           throw new Error("Logo storage returned an empty object");
         }
+        if (asset.body.length > MAX_DEPARTMENT_LOGO_RESPONSE_BYTES) {
+          res.status(413).send("Logo exceeds the serverless image size limit");
+          return;
+        }
         const contentType = getDepartmentLogoContentType(
           key,
           asset.contentType

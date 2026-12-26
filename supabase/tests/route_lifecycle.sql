@@ -1,6 +1,6 @@
 begin;
 
-select plan(20);
+select plan(21);
 
 select has_function(
   'public',
@@ -202,6 +202,17 @@ select results_eq(
     where code = 'TEST-ROUTE-UNIT-A'
   $$,
   'direct route remains at the source while approval is pending'
+);
+
+select is(
+  (
+    select route."routeSerialNumber"
+    from public.telegram_routes as route
+    join public.telegrams as telegram on telegram.id = route."telegramId"
+    where telegram."serialCode" = 'TEST-ROUTE-DIRECT-9100001'
+  ),
+  null::integer,
+  'a route has no outgoing serial before the higher authority approves it'
 );
 
 select ok(

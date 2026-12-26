@@ -157,6 +157,7 @@ BEGIN
       ON route."routeSerialOrganizationId" = telegram."organizationId"
      AND route."routeSerialYear" = telegram."organizationSerialYear"
      AND route."routeSerialNumber" = telegram."organizationSerialNumber"
+     AND route."telegramId" <> telegram.id
     WHERE telegram."organizationSerialNumber" IS NOT NULL
       AND route."routeSerialNumber" IS NOT NULL
   ) THEN
@@ -401,7 +402,7 @@ AS $$
 BEGIN
   IF OLD."routeSerialNumber" IS NOT NULL AND OLD."routeSerialYear" IS NOT NULL THEN
     DELETE FROM public.organization_serial_reservations
-    WHERE "organizationId" = OLD."fromOrganizationId"
+    WHERE "organizationId" = coalesce(OLD."routeSerialOrganizationId", OLD."fromOrganizationId")
       AND direction = 'outgoing'
       AND "serialYear" = OLD."routeSerialYear"
       AND "serialNumber" = OLD."routeSerialNumber";

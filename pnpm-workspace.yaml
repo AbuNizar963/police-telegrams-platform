@@ -23,6 +23,7 @@ overrides:
   baseline-browser-mapping: ">=2.11.0"
   source-map-js: ">=1.2.2"
   follow-redirects: ">=1.16.2"
+  postcss-selector-parser: ">=7.1.8"
   esbuild: ">=0.25.0"
   axios: ">=1.22.0"
   es-toolkit: ">=1.53.1"

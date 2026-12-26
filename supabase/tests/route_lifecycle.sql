@@ -60,7 +60,8 @@ select
 from (
   values
     ('TEST-ROUTE-UNIT-A', 'Test Unit A', 'department', 'TEST-ROUTE-GOV-A'),
-    ('TEST-ROUTE-UNIT-B', 'Test Unit B', 'department', 'TEST-ROUTE-GOV-B')
+    ('TEST-ROUTE-UNIT-B', 'Test Unit B', 'department', 'TEST-ROUTE-GOV-B'),
+    ('TEST-ROUTE-UNIT-C', 'Test Unit C', 'department', 'TEST-ROUTE-GOV-A')
 ) as route_org(code, name, type, parent_code)
 join public.organizations as parent on parent.code = route_org.parent_code;
 
@@ -101,7 +102,11 @@ SELECT
   organization.id,
   organization.name
 FROM public.organizations AS organization
-WHERE organization.code IN ('TEST-ROUTE-UNIT-B', 'TEST-ROUTE-STATION-A');
+WHERE organization.code IN (
+  'TEST-ROUTE-UNIT-B',
+  'TEST-ROUTE-UNIT-C',
+  'TEST-ROUTE-STATION-A'
+);
 
 insert into public.users (
   "authUserId",
@@ -344,7 +349,7 @@ select
   actor.id,
   actor.name,
   'Sibling route through authority',
-  'Test Station A',
+  'Test Unit C',
   'The higher authority issues the telegram to a sibling organization',
   'normal',
   'normal',
@@ -361,13 +366,13 @@ select lives_ok(
     select public.route_telegram(
       telegram.id,
       unit_a.id,
-      station_a.id,
+      unit_c.id,
       actor.id,
       'request sibling handoff through the authority'
     )
     from public.telegrams as telegram
     join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
-    join public.organizations as station_a on station_a.code = 'TEST-ROUTE-STATION-A'
+    join public.organizations as unit_c on unit_c.code = 'TEST-ROUTE-UNIT-C'
     join public.users as actor on actor.name = 'Test Route Actor'
     where telegram."serialCode" = 'TEST-ROUTE-SIBLING-9100005'
   $$,

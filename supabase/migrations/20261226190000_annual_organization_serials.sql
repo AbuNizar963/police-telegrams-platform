@@ -2,9 +2,17 @@
 -- The global serialNumber remains an immutable, globally unique internal identifier.
 -- Official numbers restart per calendar year, organization, and direction.
 
-ALTER TABLE public.department_settings
-  ADD COLUMN IF NOT EXISTS "nextOutgoingSerialYear" integer,
-  ADD COLUMN IF NOT EXISTS "nextIncomingSerialYear" integer;
+CREATE TABLE IF NOT EXISTS public.organization_serial_counters (
+  "organizationId" uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  direction text NOT NULL CHECK (direction IN ('outgoing', 'incoming')),
+  "serialYear" integer NOT NULL CHECK ("serialYear" BETWEEN 1 AND 9999),
+  "nextSerial" integer NOT NULL CHECK ("nextSerial" > 0),
+  "updatedAt" timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY ("organizationId", direction, "serialYear")
+);
+
+REVOKE ALL ON TABLE public.organization_serial_counters FROM public, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.organization_serial_counters TO service_role;
 
 ALTER TABLE public.telegrams
   ADD COLUMN IF NOT EXISTS "organizationSerialYear" integer;
@@ -222,55 +230,56 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $$
 BEGIN
-  IF OLD."organizationSerialNumber" IS NOT NULL THEN
-    UPDATE public.department_settings
-    SET "nextOutgoingSerial" = CASE
-          WHEN "nextOutgoingSerialYear" = OLD."organizationSerialYear"
-            THEN least(coalesce("nextOutgoingSerial", OLD."organizationSerialNumber"), OLD."organizationSerialNumber")
-          ELSE "nextOutgoingSerial"
-        END,
+  IF OLD."organizationSerialNumber" IS NOT NULL AND OLD."organizationSerialYear" IS NOT NULL THEN
+    UPDATE public.organization_serial_counters
+    SET "nextSerial" = least("nextSerial", OLD."organizationSerialNumber"),
         "updatedAt" = now()
-    WHERE "organizationId" = OLD."organizationId";
+    WHERE "organizationId" = OLD."organizationId"
+      AND direction = 'outgoing'
+      AND "serialYear" = OLD."organizationSerialYear";
   END IF;
   RETURN OLD;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.reclaim_organization_serial_on_route_delete()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $$
 BEGIN
-  IF OLD."routeSerialNumber" IS NOT NULL THEN
-    UPDATE public.department_settings
-    SET "nextOutgoingSerial" = CASE
-          WHEN "nextOutgoingSerialYear" = OLD."routeSerialYear"
-            THEN least(coalesce("nextOutgoingSerial", OLD."routeSerialNumber"), OLD."routeSerialNumber")
-          ELSE "nextOutgoingSerial"
-        END,
+  IF OLD."routeSerialNumber" IS NOT NULL AND OLD."routeSerialYear" IS NOT NULL THEN
+    UPDATE public.organization_serial_counters
+    SET "nextSerial" = least("nextSerial", OLD."routeSerialNumber"),
         "updatedAt" = now()
-    WHERE "organizationId" = OLD."fromOrganizationId";
+    WHERE "organizationId" = OLD."fromOrganizationId"
+      AND direction = 'outgoing'
+      AND "serialYear" = OLD."routeSerialYear";
   END IF;
 
-  IF OLD."incomingSerialNumber" IS NOT NULL THEN
-    UPDATE public.department_settings
-    SET "nextIncomingSerial" = CASE
-          WHEN "nextIncomingSerialYear" = OLD."incomingSerialYear"
-            THEN least(coalesce("nextIncomingSerial", OLD."incomingSerialNumber"), OLD."incomingSerialNumber")
-          ELSE "nextIncomingSerial"
-        END,
+  IF OLD."incomingSerialNumber" IS NOT NULL AND OLD."incomingSerialYear" IS NOT NULL THEN
+    UPDATE public.organization_serial_counters
+    SET "nextSerial" = least("nextSerial", OLD."incomingSerialNumber"),
         "updatedAt" = now()
-    WHERE "organizationId" = OLD."toOrganizationId";
+    WHERE "organizationId" = OLD."toOrganizationId"
+      AND direction = 'incoming'
+      AND "serialYear" = OLD."incomingSerialYear";
   END IF;
   RETURN OLD;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.allocate_organization_serial(
+  p_organization_id uuid,
+  p_direction text,
+  p_serial_year integer
+)
+RETURNS integer
+LANGUAGE plpgsql
+SCREATE OR REPLACE FUNCTION public.allocate_organization_serial(
   p_organization_id uuid,
   p_direction text,
   p_serial_year integer
@@ -288,7 +297,6 @@ BEGIN
   IF p_direction IS NULL OR p_direction NOT IN ('outgoing', 'incoming') THEN
     RAISE EXCEPTION 'Invalid serial direction' USING ERRCODE = '22023';
   END IF;
-
   IF p_serial_year IS NULL OR p_serial_year < 1 OR p_serial_year > 9999 THEN
     RAISE EXCEPTION 'Invalid serial year' USING ERRCODE = '22023';
   END IF;
@@ -297,7 +305,6 @@ BEGIN
   FROM public.department_settings
   WHERE "organizationId" = p_organization_id
   FOR UPDATE;
-
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Organization settings not found';
   END IF;
@@ -308,13 +315,23 @@ BEGIN
     ELSE greatest(coalesce(settings_row."serialStart", 1), 1)
   END;
 
-  IF p_direction = 'outgoing' THEN
-    candidate := CASE
-      WHEN settings_row."nextOutgoingSerialYear" = p_serial_year
-        THEN greatest(configured_start, coalesce(settings_row."nextOutgoingSerial", configured_start))
-      ELSE configured_start
-    END;
+  INSERT INTO public.organization_serial_counters (
+    "organizationId", direction, "serialYear", "nextSerial"
+  ) VALUES (
+    p_organization_id, p_direction, p_serial_year, configured_start::integer
+  )
+  ON CONFLICT ("organizationId", direction, "serialYear") DO NOTHING;
 
+  SELECT "nextSerial"::bigint INTO candidate
+  FROM public.organization_serial_counters
+  WHERE "organizationId" = p_organization_id
+    AND direction = p_direction
+    AND "serialYear" = p_serial_year
+  FOR UPDATE;
+
+  candidate := greatest(configured_start, coalesce(candidate, configured_start));
+
+  IF p_direction = 'outgoing' THEN
     WITH used AS (
       SELECT "organizationSerialNumber"::bigint AS serial
       FROM public.telegrams
@@ -335,27 +352,15 @@ BEGIN
       FROM used
     )
     SELECT CASE
-      WHEN NOT EXISTS (SELECT 1 FROM used WHERE serial = candidate)
-        THEN candidate
+      WHEN NOT EXISTS (SELECT 1 FROM used WHERE serial = candidate) THEN candidate
       ELSE coalesce(
-        (
-          SELECT serial + 1
-          FROM gaps
-          WHERE next_serial IS NULL OR next_serial > serial + 1
-          ORDER BY serial
-          LIMIT 1
-        ),
+        (SELECT serial + 1 FROM gaps
+         WHERE next_serial IS NULL OR next_serial > serial + 1
+         ORDER BY serial LIMIT 1),
         candidate
       )
-    END
-    INTO candidate;
+    END INTO candidate;
   ELSE
-    candidate := CASE
-      WHEN settings_row."nextIncomingSerialYear" = p_serial_year
-        THEN greatest(configured_start, coalesce(settings_row."nextIncomingSerial", configured_start))
-      ELSE configured_start
-    END;
-
     WITH used AS (
       SELECT "incomingSerialNumber"::bigint AS serial
       FROM public.telegram_routes
@@ -369,20 +374,14 @@ BEGIN
       FROM used
     )
     SELECT CASE
-      WHEN NOT EXISTS (SELECT 1 FROM used WHERE serial = candidate)
-        THEN candidate
+      WHEN NOT EXISTS (SELECT 1 FROM used WHERE serial = candidate) THEN candidate
       ELSE coalesce(
-        (
-          SELECT serial + 1
-          FROM gaps
-          WHERE next_serial IS NULL OR next_serial > serial + 1
-          ORDER BY serial
-          LIMIT 1
-        ),
+        (SELECT serial + 1 FROM gaps
+         WHERE next_serial IS NULL OR next_serial > serial + 1
+         ORDER BY serial LIMIT 1),
         candidate
       )
-    END
-    INTO candidate;
+    END INTO candidate;
   END IF;
 
   IF candidate >= 2147483647 THEN
@@ -390,19 +389,12 @@ BEGIN
       USING ERRCODE = '22003';
   END IF;
 
-  IF p_direction = 'outgoing' THEN
-    UPDATE public.department_settings
-    SET "nextOutgoingSerial" = (candidate + 1)::integer,
-        "nextOutgoingSerialYear" = p_serial_year,
-        "updatedAt" = now()
-    WHERE id = settings_row.id;
-  ELSE
-    UPDATE public.department_settings
-    SET "nextIncomingSerial" = (candidate + 1)::integer,
-        "nextIncomingSerialYear" = p_serial_year,
-        "updatedAt" = now()
-    WHERE id = settings_row.id;
-  END IF;
+  UPDATE public.organization_serial_counters
+  SET "nextSerial" = (candidate + 1)::integer,
+      "updatedAt" = now()
+  WHERE "organizationId" = p_organization_id
+    AND direction = p_direction
+    AND "serialYear" = p_serial_year;
 
   RETURN candidate::integer;
 END;
@@ -459,17 +451,18 @@ BEGIN
   SELECT * INTO settings_row
   FROM public.department_settings
   WHERE "organizationId" = p_organization_id;
-
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Organization settings not found';
   END IF;
 
   configured_start := greatest(coalesce(settings_row."serialStart", 1), 1);
-  candidate := CASE
-    WHEN settings_row."nextOutgoingSerialYear" = p_serial_year
-      THEN greatest(configured_start, coalesce(settings_row."nextOutgoingSerial", configured_start))
-    ELSE configured_start
-  END;
+  SELECT greatest(configured_start, coalesce(counter."nextSerial", configured_start))::bigint
+    INTO candidate
+  FROM (SELECT 1) AS seed
+  LEFT JOIN public.organization_serial_counters AS counter
+    ON counter."organizationId" = p_organization_id
+   AND counter.direction = 'outgoing'
+   AND counter."serialYear" = p_serial_year;
 
   WITH used AS (
     SELECT "organizationSerialNumber"::bigint AS serial
@@ -491,26 +484,19 @@ BEGIN
     FROM used
   )
   SELECT CASE
-    WHEN NOT EXISTS (SELECT 1 FROM used WHERE serial = candidate)
-      THEN candidate
+    WHEN NOT EXISTS (SELECT 1 FROM used WHERE serial = candidate) THEN candidate
     ELSE coalesce(
-      (
-        SELECT serial + 1
-        FROM gaps
-        WHERE next_serial IS NULL OR next_serial > serial + 1
-        ORDER BY serial
-        LIMIT 1
-      ),
-      configured_start
+      (SELECT serial + 1 FROM gaps
+       WHERE next_serial IS NULL OR next_serial > serial + 1
+       ORDER BY serial LIMIT 1),
+      candidate
     )
-  END
-  INTO candidate;
+  END INTO candidate;
 
   IF candidate >= 2147483647 THEN
     RAISE EXCEPTION 'Organization serial number limit reached'
       USING ERRCODE = '22003';
   END IF;
-
   RETURN candidate::integer;
 END;
 $$;
@@ -555,6 +541,7 @@ AS $$
 DECLARE
   settings_row public.department_settings%ROWTYPE;
   configured_start bigint;
+  next_serial bigint;
 BEGIN
   IF p_serial_number IS NULL OR p_serial_year IS NULL OR p_serial_number < 1 OR p_serial_year < 1 OR p_serial_year > 9999 THEN
     RAISE EXCEPTION 'Invalid organization serial number or year'
@@ -565,7 +552,6 @@ BEGIN
   FROM public.department_settings
   WHERE "organizationId" = p_organization_id
   FOR UPDATE;
-
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Organization settings not found';
   END IF;
@@ -575,6 +561,20 @@ BEGIN
     RAISE EXCEPTION 'Telegram serial number is below the configured starting number'
       USING ERRCODE = '22023';
   END IF;
+
+  INSERT INTO public.organization_serial_counters (
+    "organizationId", direction, "serialYear", "nextSerial"
+  ) VALUES (
+    p_organization_id, 'outgoing', p_serial_year, configured_start::integer
+  )
+  ON CONFLICT ("organizationId", direction, "serialYear") DO NOTHING;
+
+  SELECT "nextSerial"::bigint INTO next_serial
+  FROM public.organization_serial_counters
+  WHERE "organizationId" = p_organization_id
+    AND direction = 'outgoing'
+    AND "serialYear" = p_serial_year
+  FOR UPDATE;
 
   IF EXISTS (
     SELECT 1 FROM public.telegrams
@@ -586,20 +586,17 @@ BEGIN
     WHERE "fromOrganizationId" = p_organization_id
       AND "routeSerialYear" = p_serial_year
       AND "routeSerialNumber" = p_serial_number
-  ) THEN
+  ) OR p_serial_number < next_serial THEN
     RAISE EXCEPTION 'رقم البرقية مستخدم بالفعل لهذه الجهة'
       USING ERRCODE = '23505';
   END IF;
 
-  UPDATE public.department_settings
-  SET "nextOutgoingSerial" = CASE
-        WHEN "nextOutgoingSerialYear" = p_serial_year
-          THEN greatest(coalesce("nextOutgoingSerial", configured_start), p_serial_number + 1)
-        ELSE p_serial_number + 1
-      END,
-      "nextOutgoingSerialYear" = p_serial_year,
+  UPDATE public.organization_serial_counters
+  SET "nextSerial" = greatest(next_serial, p_serial_number + 1)::integer,
       "updatedAt" = now()
-  WHERE id = settings_row.id;
+  WHERE "organizationId" = p_organization_id
+    AND direction = 'outgoing'
+    AND "serialYear" = p_serial_year;
 
   RETURN p_serial_number;
 END;
@@ -633,6 +630,9 @@ BEGIN
   );
 END;
 $$;
+
+REVOKE ALL ON TABLE public.organization_serial_counters FROM public, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.organization_serial_counters TO service_role;
 
 REVOKE ALL ON FUNCTION public.allocate_organization_serial(uuid, text, integer)
   FROM public, anon, authenticated;

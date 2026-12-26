@@ -69,7 +69,6 @@ import {
   updateDepartmentSettings,
   upsertOrganizationSettingsForOrganization,
   updateRouteIncomingSerial,
-  updateRouteOutgoingSerial,
   writeAuditLog,
   createLocalOwnerUser,
   getUserById,

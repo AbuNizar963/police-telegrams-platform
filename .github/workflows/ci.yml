@@ -31,11 +31,6 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Generate temporary lockfile for fast-check validation
-        run: |
-          pnpm install --lockfile-only
-          git diff -- pnpm-lock.yaml
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -45,6 +40,11 @@ jobs:
             echo "Legacy platform dependency detected"
             exit 1
           fi
+
+      - name: Preview Prettier formatting for generated fuzz test
+        run: |
+          pnpm exec prettier server/telegramImportWorkbook.test.ts > /tmp/telegramImportWorkbook.test.formatted.ts
+          diff -u server/telegramImportWorkbook.test.ts /tmp/telegramImportWorkbook.test.formatted.ts || true
 
       - name: Check formatting
         run: pnpm lint

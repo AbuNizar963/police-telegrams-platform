@@ -34,11 +34,6 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Generate temporary lockfile for fast-check validation
-        run: |
-          pnpm install --lockfile-only
-          git diff -- pnpm-lock.yaml
-
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 

@@ -90,6 +90,19 @@ select 'route-test:' || organization.code,
 from public.organizations as organization
 where organization.code = 'TEST-ROUTE-UNIT-A';
 
+-- Every organization that can receive a route needs its own incoming register.
+INSERT INTO public.department_settings (
+  "configKey",
+  "organizationId",
+  "departmentName"
+)
+SELECT
+  'route-test:' || organization.code,
+  organization.id,
+  organization.name
+FROM public.organizations AS organization
+WHERE organization.code IN ('TEST-ROUTE-UNIT-B', 'TEST-ROUTE-STATION-A');
+
 insert into public.users (
   "authUserId",
   name,

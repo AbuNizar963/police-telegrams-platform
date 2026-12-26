@@ -339,14 +339,14 @@ SELECT is(
 );
 
 SELECT results_eq(
-  $ SELECT "nextSerial"
+  $q$ SELECT "nextSerial"
      FROM public.organization_serial_counters
      WHERE "organizationId" = (
        SELECT destination_organization_id FROM annual_serial_test_context
      )
        AND direction = 'outgoing'
-       AND "serialYear" = 2025 $,
-  $ VALUES (47011::integer) $,
+       AND "serialYear" = 2025 $q$,
+  $expected$ VALUES (47011::integer) $expected$,
   'deleting a route reclaims the cursor for the actual issuing organization'
 );
 

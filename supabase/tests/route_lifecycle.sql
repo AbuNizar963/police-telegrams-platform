@@ -248,10 +248,11 @@ select
   'normal',
   'administrative',
   'approved',
-  governorate_a.id,
+  unit_a.id,
   governorate_a.id
 from public.users as actor
 join public.organizations as governorate_a on governorate_a.code = 'TEST-ROUTE-GOV-A'
+join public.organizations as unit_a on unit_a.code = 'TEST-ROUTE-UNIT-A'
 where actor.name = 'Test Governorate A Approver';
 
 select lives_ok(
@@ -338,6 +339,8 @@ select ok(
     where telegram."serialCode" = 'TEST-ROUTE-DIRECT-9100001'
       and route."approvalStatus" = 'approved'
       and route."routeSerialCode" is not null
+      and route."incomingSerialCode" is not null
+      and route."incomingSerialNumber" is not null
       and telegram.status = 'forwarded'
   ),
   'approval transfers the telegram and assigns a new route serial'

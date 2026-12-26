@@ -6,6 +6,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   serial,
   smallint,
   text,
@@ -220,6 +221,28 @@ export const departmentSettings = pgTable(
   ]
 );
 
+
+export const organizationSerialCounters = pgTable(
+  "organization_serial_counters",
+  {
+    organizationId: uuid("organizationId")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    direction: varchar("direction", { length: 8 }).notNull(),
+    serialYear: integer("serialYear").notNull(),
+    nextSerial: integer("nextSerial").notNull(),
+    updatedAt: timestamp("updatedAt", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  table => [
+    primaryKey({
+      name: "organization_serial_counters_pkey",
+      columns: [table.organizationId, table.direction, table.serialYear],
+    }),
+  ]
+);
+
 export const platformDocumentSettings = pgTable("platform_document_settings", {
   id: smallint("id").primaryKey().default(1),
   showMinistryWatermarkText: boolean("showMinistryWatermarkText")
@@ -293,6 +316,7 @@ export const telegrams = pgTable(
       .notNull()
       .references(() => organizations.id),
     organizationSerialNumber: integer("organizationSerialNumber"),
+    organizationSerialYear: integer("organizationSerialYear"),
     organizationSerialCode: varchar("organizationSerialCode", { length: 48 }),
     creatorName: varchar("creatorName", { length: 255 }).notNull(),
     creatorEmail: varchar("creatorEmail", { length: 320 }),
@@ -453,8 +477,10 @@ export const telegramRoutes = pgTable(
     receiverDecisionAt: timestamp("receiverDecisionAt", { withTimezone: true }),
     receiverDecisionReason: text("receiverDecisionReason"),
     routeSerialNumber: integer("routeSerialNumber"),
+    routeSerialYear: integer("routeSerialYear"),
     routeSerialCode: varchar("routeSerialCode", { length: 48 }),
     incomingSerialNumber: integer("incomingSerialNumber"),
+    incomingSerialYear: integer("incomingSerialYear"),
     incomingSerialCode: varchar("incomingSerialCode", { length: 48 }),
     note: text("note"),
     createdAt: timestamp("createdAt", { withTimezone: true })

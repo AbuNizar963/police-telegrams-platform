@@ -2798,6 +2798,7 @@ export const appRouter = router({
             routeId: route.id,
             serialNumber: outgoingSerialNumber,
             serialYear: routeSerialYear,
+            serialOrganizationId: route.fromOrganizationId,
             serialCode: `${sourceSettings.serialPrefix}-${dateValues.year}-${dateValues.month}-${dateValues.day}-${String(outgoingSerialNumber).padStart(5, "0")}`,
           });
         }

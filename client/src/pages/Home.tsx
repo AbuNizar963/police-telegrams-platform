@@ -4893,7 +4893,8 @@ function TelegramDetail({
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2 text-[10px]">
                     <span className="rounded-md border px-2 py-1 font-semibold text-muted-foreground">
-                      مرجع البرقية الأصلية: {telegram.organizationSerialCode ?? telegram.serialCode}
+                      مرجع البرقية الأصلية:{" "}
+                      {telegram.organizationSerialCode ?? telegram.serialCode}
                     </span>
                     {route.routeSerialCode ? (
                       <span className="rounded-md bg-primary/10 px-2 py-1 font-semibold text-primary">

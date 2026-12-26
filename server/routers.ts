@@ -2762,16 +2762,93 @@ export const appRouter = router({
           existing,
           "لا تملك صلاحية إحالة هذه البرقية خارج جهة العمل النشطة"
         );
-        const route = await routeTelegram({
+        let route = await routeTelegram({
           telegramId: input.id,
           toOrganizationId: input.toOrganizationId,
           forwardedByUserId: ctx.user.id,
           note: input.note ?? null,
         });
 
-        // Route requests remain unnumbered while awaiting authority approval.
-        // approve_telegram_route allocates the outgoing serial in the approving
-        // authority's register, not in the originating unit's register.
+        // A subordinate's request is numbered by the approving authority.
+        // When the authority itself issues to its own subordinate, the source
+        // authority owns the outgoing serial and the receiver gets its own
+        // incoming serial immediately.
+        if (route.approvalStatus === "not_required") {
+          const routedTelegram = await getTelegramById(input.id);
+          if (!routedTelegram) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "البرقية غير موجودة بعد إحالتها",
+            });
+          }
+          const routeDate = getOfficialTelegramDate(
+            routedTelegram.telegramDate ?? routedTelegram.createdAt
+          );
+          const sourceSettings = await getOrganizationSettings(
+            route.fromOrganizationId
+          );
+          if (sourceSettings) {
+            const serialYear = getOrganizationSerialYear(
+              routeDate,
+              sourceSettings.timezone
+            );
+            const outgoingSerialNumber =
+              await allocateOrganizationSerialNumber(
+                route.fromOrganizationId,
+                "outgoing",
+                serialYear
+              );
+            const dateParts = new Intl.DateTimeFormat("en-CA", {
+              timeZone: sourceSettings.timezone,
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).formatToParts(routeDate);
+            const dateValues = Object.fromEntries(
+              dateParts.map(part => [part.type, part.value])
+            );
+            await updateRouteOutgoingSerial({
+              routeId: route.id,
+              serialNumber: outgoingSerialNumber,
+              serialYear,
+              serialOrganizationId: route.fromOrganizationId,
+              serialCode: `${sourceSettings.serialPrefix}-${dateValues.year}-${dateValues.month}-${dateValues.day}-${String(outgoingSerialNumber).padStart(5, "0")}`,
+            });
+          }
+
+          const destinationSettings = await getOrganizationSettings(
+            route.toOrganizationId
+          );
+          if (destinationSettings) {
+            const serialYear = getOrganizationSerialYear(
+              routeDate,
+              destinationSettings.timezone
+            );
+            const incomingSerialNumber =
+              await allocateOrganizationSerialNumber(
+                route.toOrganizationId,
+                "incoming",
+                serialYear
+              );
+            const dateParts = new Intl.DateTimeFormat("en-CA", {
+              timeZone: destinationSettings.timezone,
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).formatToParts(routeDate);
+            const dateValues = Object.fromEntries(
+              dateParts.map(part => [part.type, part.value])
+            );
+            await updateRouteIncomingSerial({
+              routeId: route.id,
+              serialNumber: incomingSerialNumber,
+              serialYear,
+              serialCode: `${destinationSettings.incomingSerialPrefix}-${dateValues.year}-${dateValues.month}-${dateValues.day}-${String(incomingSerialNumber).padStart(5, "0")}`,
+            });
+          }
+
+          route = (await getTelegramRouteById(route.id)) ?? route;
+        }
 
         await writeAuditLog({
           ...getRequestAuditContext(ctx.req),

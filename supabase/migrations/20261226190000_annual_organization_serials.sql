@@ -975,6 +975,18 @@ BEGIN
       message = 'A reason is required when rejecting a route';
   END IF;
 
+  IF approver_org_id IS NULL THEN
+    SELECT id INTO approver_org_id
+    FROM public.organizations
+    WHERE id = source_org."parentOrganizationId";
+  END IF;
+
+  IF p_approved AND approver_org_id IS NULL THEN
+    RAISE EXCEPTION USING
+      errcode = '42501',
+      message = 'The approving authority organization could not be determined';
+  END IF;
+
   route_serial_organization_id := route_row."routeSerialOrganizationId";
   incoming_serial := route_row."incomingSerialNumber";
   incoming_serial_code := route_row."incomingSerialCode";
@@ -985,13 +997,9 @@ BEGIN
     now()
   );
 
-  IF p_approved AND route_row."routeSerialNumber" IS NULL THEN
-    IF approver_org_id IS NULL THEN
-      SELECT id INTO approver_org_id
-      FROM public.organizations
-      WHERE id = source_org."parentOrganizationId";
-    END IF;
-
+  IF p_approved
+     AND route_row."routeSerialNumber" IS NULL
+     AND route_row."toOrganizationId" <> approver_org_id THEN
     SELECT * INTO settings_row
     FROM public.department_settings
     WHERE "organizationId" = approver_org_id;

@@ -1,29 +1,27 @@
 # Security Policy
 
-## Reporting a vulnerability
+## Supported Versions
 
-Please do not report exploitable security issues in public issues or pull requests.
+Security fixes are applied to the current `main` branch. Users should deploy the
+latest maintained revision rather than relying on an older commit.
 
-Use GitHub's private vulnerability reporting feature for this repository when available. Include:
-- A concise description and impact.
-- Steps to reproduce in a non-production environment.
-- Affected branch, commit, component, and configuration.
-- Any suggested mitigation.
+## Reporting a Vulnerability
 
-Do not include real user data, production tokens, credentials, private keys, or sensitive records in a report.
+Please do not report suspected vulnerabilities in public issues, discussions,
+or pull requests.
 
-## Security expectations for changes
+Use GitHub's private vulnerability reporting feature for this repository:
+open the repository's **Security** tab and select **Report a vulnerability**.
+If that option is unavailable, contact the repository owner privately through
+their verified GitHub profile and request a secure disclosure channel before
+sharing technical details.
 
-- Enforce authentication and authorization on the server; client-side visibility is not access control.
-- Keep secrets in approved secret stores and never commit them to source control.
-- Validate uploads and imported data, enforce size/type limits, and scope access by organization.
-- Use organization-scoped tests for data access, exports, storage, and destructive operations.
-- Avoid logging tokens, credentials, or full personal records.
-- Review dependency and GitHub Actions changes for supply-chain risk.
-- Do not merge while required security, test, or build checks are failing.
-- Treat AI-generated changes as untrusted until the complete diff, threat model, and regression tests have been reviewed.
-- Apply the repository's Vibe Security and OWASP engineering controls in [the Secure Engineering Standard](docs/security/SECURE_ENGINEERING_STANDARD.md).
+Include the affected component and revision, the potential impact, and clear
+reproduction steps. Remove credentials, personal information, and real
+operational data from any proof of concept.
 
-## Security verification
+## Testing and Disclosure
 
-A pending, cancelled, skipped, or inconclusive check is not a pass. Report checks that could not run and residual risks explicitly. This repository's security baseline is an engineering process; it is not an OWASP certification or a guarantee that no vulnerabilities exist.
+Do not access, modify, disrupt, or test production systems or real user data
+without explicit authorization. Coordinate disclosure privately with the
+maintainers and allow them to investigate before publishing technical details.

@@ -55,8 +55,30 @@ SET "organizationSerialYear" = coalesce(
 WHERE telegram."organizationSerialNumber" IS NOT NULL
   AND telegram."organizationSerialYear" IS NULL;
 
+-- Before annual numbering, approved route serials were issued by the approving
+-- immediate higher authority, not necessarily by the originating organization.
+-- Recover that owner without changing any historical serial number or code.
 UPDATE public.telegram_routes AS route
-SET "routeSerialOrganizationId" = route."fromOrganizationId"
+SET "routeSerialOrganizationId" = coalesce(
+  (
+    SELECT membership."organizationId"
+    FROM public.organization_memberships AS membership
+    JOIN public.organizations AS source_org
+      ON source_org.id = route."fromOrganizationId"
+    WHERE membership."userId" = route."approvedByUserId"
+      AND membership."organizationId" = source_org."parentOrganizationId"
+      AND membership."isActive" = true
+      AND membership.role IN ('system_admin', 'organization_admin', 'reviewer')
+    ORDER BY membership.id
+    LIMIT 1
+  ),
+  (
+    SELECT source_org."parentOrganizationId"
+    FROM public.organizations AS source_org
+    WHERE source_org.id = route."fromOrganizationId"
+  ),
+  route."fromOrganizationId"
+)
 WHERE route."routeSerialNumber" IS NOT NULL
   AND route."routeSerialOrganizationId" IS NULL;
 

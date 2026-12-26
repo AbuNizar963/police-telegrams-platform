@@ -496,12 +496,20 @@ export async function allocateSerialNumber(): Promise<number> {
 
 export async function allocateOrganizationSerialNumber(
   organizationId: string,
-  direction: "outgoing" | "incoming"
+  direction: "outgoing" | "incoming",
+  serialYear?: number
 ): Promise<number> {
-  const { data, error } = await getSupabaseAdmin().rpc(
-    "allocate_organization_serial",
-    { p_organization_id: organizationId, p_direction: direction }
-  );
+  const { data, error } =
+    serialYear === undefined
+      ? await getSupabaseAdmin().rpc("allocate_organization_serial", {
+          p_organization_id: organizationId,
+          p_direction: direction,
+        })
+      : await getSupabaseAdmin().rpc("allocate_organization_serial", {
+          p_organization_id: organizationId,
+          p_direction: direction,
+          p_serial_year: serialYear,
+        });
   throwIfError(error, "Organization serial allocation failed");
   const serial = Number(data);
   if (!Number.isInteger(serial) || serial < 1) {
@@ -527,15 +535,20 @@ export async function getSuggestedOrganizationSerialNumber(
 
 export async function reserveOrganizationSerialNumber(
   organizationId: string,
-  serialNumber: number
+  serialNumber: number,
+  serialYear?: number
 ): Promise<number> {
-  const { data, error } = await getSupabaseAdmin().rpc(
-    "reserve_organization_outgoing_serial",
-    {
-      p_organization_id: organizationId,
-      p_serial_number: serialNumber,
-    }
-  );
+  const { data, error } =
+    serialYear === undefined
+      ? await getSupabaseAdmin().rpc("reserve_organization_outgoing_serial", {
+          p_organization_id: organizationId,
+          p_serial_number: serialNumber,
+        })
+      : await getSupabaseAdmin().rpc("reserve_organization_outgoing_serial", {
+          p_organization_id: organizationId,
+          p_serial_number: serialNumber,
+          p_serial_year: serialYear,
+        });
   throwIfError(error, "Organization serial reservation failed");
   const serial = Number(data);
   if (!Number.isInteger(serial) || serial < 1) {
@@ -610,11 +623,13 @@ export async function updateRouteIncomingSerial(input: {
   routeId: number;
   serialNumber: number;
   serialCode: string;
+  serialYear: number;
 }): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from("telegram_routes")
     .update({
       incomingSerialNumber: input.serialNumber,
+      incomingSerialYear: input.serialYear,
       incomingSerialCode: input.serialCode,
     })
     .eq("id", input.routeId);
@@ -625,11 +640,15 @@ export async function updateRouteOutgoingSerial(input: {
   routeId: number;
   serialNumber: number;
   serialCode: string;
+  serialYear: number;
+  serialOrganizationId: string;
 }): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from("telegram_routes")
     .update({
       routeSerialNumber: input.serialNumber,
+      routeSerialOrganizationId: input.serialOrganizationId,
+      routeSerialYear: input.serialYear,
       routeSerialCode: input.serialCode,
     })
     .eq("id", input.routeId);

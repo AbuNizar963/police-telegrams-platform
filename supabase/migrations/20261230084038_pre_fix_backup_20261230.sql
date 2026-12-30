@@ -1,0 +1,4 @@
+-- Production-only logical snapshot was created in the private schema
+-- pre_fix_backup_20261230 before the annual serial migration was applied.
+-- This no-op migration keeps the remote migration history aligned with main.
+-- Fresh environments do not need a production-data snapshot.
